@@ -1,0 +1,32 @@
+export type Chapter = {
+  id: string;
+  title: string;
+  color: string;
+  position: number;
+  createdAt: string;
+};
+
+export type Task = {
+  id: string;
+  chapterId: string;
+  parentId: string | null; // null = top-level task in its chapter
+  title: string;
+  description: string;
+  urgent: boolean;
+  important: boolean;
+  deadline: string | null; // YYYY-MM-DD
+  completedAt: string | null;
+  archivedAt: string | null;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Quadrant = "do" | "plan" | "delegate" | "drop";
+
+export type LayoutDirection = "TB" | "LR";
+
+export type Snapshot = {
+  chapters: Chapter[];
+  tasks: Task[];
+};

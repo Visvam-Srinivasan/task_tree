@@ -1,0 +1,138 @@
+"use client";
+
+import { useEffect, useMemo, useRef } from "react";
+import { useStore } from "@/lib/store";
+import { visibleChildren } from "@/lib/layout";
+import { QUADRANTS, deadlineState, formatDeadline, quadrantOf, type ChildrenMap } from "@/lib/tree";
+import type { Task } from "@/lib/types";
+import AnimatedCheckbox from "./AnimatedCheckbox";
+
+export default function TaskList() {
+  const chapterId = useStore((s) => s.activeChapterId);
+  const chapter = useStore((s) => (chapterId ? s.chapters[chapterId] : undefined));
+  const tasks = useStore((s) => s.tasks);
+  const showArchived = useStore((s) => s.showArchived);
+  const addTask = useStore((s) => s.addTask);
+
+  const children = useMemo(() => {
+    const list = Object.values(tasks).filter((t) => t.chapterId === chapterId);
+    return visibleChildren(list, showArchived);
+  }, [tasks, chapterId, showArchived]);
+
+  if (!chapter) return null;
+  const roots = children.get(null) ?? [];
+
+  return (
+    <div className="flex h-full flex-col bg-white dark:bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: chapter.color }} />
+          <h2 className="truncate text-sm font-semibold text-slate-800 dark:text-slate-200">{chapter.title}</h2>
+        </div>
+        <button
+          type="button"
+          onClick={() => addTask(chapter.id, null)}
+          className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"
+        >
+          + Task
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto py-1">
+        {roots.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">No tasks yet. Add one with “+ Task”.</p>
+        ) : (
+          roots.map((t) => <Row key={t.id} task={t} depth={0} tree={children} color={chapter.color} />)
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Row({ task, depth, tree, color }: { task: Task; depth: number; tree: ChildrenMap; color: string }) {
+  const selected = useStore((s) => s.selectedTaskId === task.id);
+  const collapsed = useStore((s) => Boolean(s.collapsed[task.id]));
+  const toggleCollapsed = useStore((s) => s.toggleCollapsed);
+  const toggleComplete = useStore((s) => s.toggleComplete);
+  const focusTask = useStore((s) => s.focusTask);
+  const addTask = useStore((s) => s.addTask);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  const kids = tree.get(task.id) ?? [];
+  const q = QUADRANTS[quadrantOf(task)];
+  const dl = deadlineState(task);
+  const done = Boolean(task.completedAt);
+  const archived = Boolean(task.archivedAt);
+
+  return (
+    <>
+      <div
+        ref={ref}
+        onClick={() => focusTask(task.id)}
+        className={[
+          "group flex cursor-pointer items-center gap-1.5 py-1.5 pr-3 text-[13px]",
+          selected ? "bg-indigo-50 dark:bg-indigo-500/15" : "hover:bg-slate-50 dark:hover:bg-slate-800",
+        ].join(" ")}
+        style={{ paddingLeft: 10 + depth * 18 }}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (kids.length) toggleCollapsed(task.id);
+          }}
+          className={`flex h-5 w-4 items-center justify-center text-slate-400 dark:text-slate-500 ${kids.length ? "hover:text-slate-700 dark:hover:text-slate-200" : "invisible"}`}
+          aria-label={collapsed ? "Expand" : "Collapse"}
+        >
+          <svg viewBox="0 0 20 20" className={`h-3.5 w-3.5 transition-transform ${collapsed ? "" : "rotate-90"}`}>
+            <path d="M7 5l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </button>
+        <AnimatedCheckbox size="sm" checked={done} onToggle={() => toggleComplete(task.id)} color={color} />
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ background: archived ? "var(--archived-accent)" : q.color }}
+          title={archived ? "Archived" : `${q.label}: ${q.hint}`}
+        />
+        <span
+          className={[
+            "min-w-0 flex-1 truncate transition-opacity duration-300",
+            done ? "text-slate-400 dark:text-slate-500 line-through opacity-70" : "text-slate-800 dark:text-slate-200",
+            archived ? "italic text-slate-400 dark:text-slate-500" : "",
+            task.title ? "" : "italic text-slate-400 dark:text-slate-500",
+          ].join(" ")}
+        >
+          {task.title || "Untitled task"}
+        </span>
+        {archived && <span className="rounded bg-slate-100 dark:bg-slate-800 px-1 text-[10px] text-slate-500 dark:text-slate-400">archived</span>}
+        {task.deadline && (
+          <span
+            className={[
+              "shrink-0 text-[11px]",
+              dl === "overdue" ? "font-medium text-red-600 dark:text-red-400" : dl === "soon" ? "text-amber-700 dark:text-amber-400" : "text-slate-400 dark:text-slate-500",
+            ].join(" ")}
+          >
+            {formatDeadline(task.deadline)}
+          </span>
+        )}
+        {collapsed && kids.length > 0 && <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">+{kids.length}</span>}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            addTask(task.chapterId, task.id);
+          }}
+          className="shrink-0 rounded px-1 text-slate-400 dark:text-slate-500 opacity-0 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200 group-hover:opacity-100"
+          title="Add subtask"
+        >
+          +
+        </button>
+      </div>
+      {!collapsed &&
+        kids.map((k) => <Row key={k.id} task={k} depth={depth + 1} tree={tree} color={color} />)}
+    </>
+  );
+}

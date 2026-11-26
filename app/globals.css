@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+/* Dark mode is driven by a `dark` class on <html> (set by the theme toggle). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --edge: #94a3b8;
+  --edge-done: #a5b4fc;
+  --edge-archived: #cbd5e1;
+  --archived-accent: #cbd5e1;
+  --hatch-bg: #f1f5f9;
+  --hatch-line: rgba(148, 163, 184, 0.16);
+}
+.dark {
+  color-scheme: dark; /* native date picker, scrollbars, etc. */
+  --edge: #64748b;
+  --edge-done: #6366f1;
+  --edge-archived: #334155;
+  --archived-accent: #475569;
+  --hatch-bg: #1e293b;
+  --hatch-line: rgba(100, 116, 139, 0.18);
+}
+
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  background: #f1f5f9;
+}
+.dark body {
+  background: #020617;
+}
+
+/* Archived task cards: diagonal hatch */
+.archived-hatch {
+  background-color: var(--hatch-bg);
+  background-image: repeating-linear-gradient(135deg, var(--hatch-line) 0 6px, transparent 6px 12px);
+}
+
+/* React Flow tweaks. React Flow picks light/dark colours from color-scheme,
+   so pin it to the app theme instead of the OS setting. */
+.react-flow {
+  color-scheme: light;
+}
+.dark .react-flow {
+  color-scheme: dark;
+}
+.react-flow__controls-button {
+  border-bottom-color: #e2e8f0;
+}
+.dark .react-flow__controls-button {
+  background: #0f172a;
+  border-bottom-color: #1e293b;
+  fill: #cbd5e1;
+}
+.react-flow__node {
+  cursor: pointer;
+}
+.react-flow__attribution {
+  background: transparent;
+}

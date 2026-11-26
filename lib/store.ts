@@ -1,0 +1,477 @@
+"use client";
+
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { Chapter, LayoutDirection, Snapshot, Task } from "./types";
+import { createStorage, type StorageAdapter } from "./storage";
+import { CHAPTER_COLORS, descendantIds } from "./tree";
+
+const storage: StorageAdapter = createStorage();
+
+export type DialogAction = {
+  label: string;
+  tone?: "default" | "primary" | "danger";
+  run?: () => void;
+};
+export type Dialog = { title: string; message?: string; actions: DialogAction[] } | null;
+
+type State = {
+  storageKind: StorageAdapter["kind"];
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+  chapters: Record<string, Chapter>;
+  tasks: Record<string, Task>;
+  activeChapterId: string | null;
+  selectedTaskId: string | null;
+  justCreatedId: string | null;
+  focusRequest: { id: string; nonce: number } | null;
+  dialog: Dialog;
+  toast: string | null;
+
+  // UI preferences (persisted in localStorage)
+  showList: boolean;
+  showArchived: boolean;
+  direction: LayoutDirection;
+  collapsed: Record<string, true>;
+  mobileView: "graph" | "list";
+  theme: "light" | "dark";
+};
+
+type Actions = {
+  init: () => Promise<void>;
+  reset: () => void;
+
+  setActiveChapter: (id: string) => void;
+  addChapter: (title: string) => void;
+  updateChapter: (id: string, patch: Partial<Pick<Chapter, "title" | "color">>) => void;
+  requestDeleteChapter: (id: string) => void;
+
+  addTask: (chapterId: string, parentId: string | null) => void;
+  addSibling: (id: string) => void;
+  updateTask: (id: string, patch: Partial<Omit<Task, "id" | "chapterId" | "createdAt">>) => void;
+  toggleComplete: (id: string) => void;
+  toggleArchive: (id: string) => void;
+  requestDeleteTask: (id: string) => void;
+
+  select: (id: string | null) => void;
+  focusTask: (id: string) => void;
+  toggleCollapsed: (id: string) => void;
+  setShowList: (v: boolean) => void;
+  setShowArchived: (v: boolean) => void;
+  setDirection: (d: LayoutDirection) => void;
+  setMobileView: (v: "graph" | "list") => void;
+  toggleTheme: () => void;
+
+  openDialog: (d: Dialog) => void;
+  closeDialog: () => void;
+  showToast: (msg: string) => void;
+
+  exportData: () => Snapshot;
+  importData: (s: Snapshot) => Promise<void>;
+};
+
+const now = () => new Date().toISOString();
+const uid = () => crypto.randomUUID();
+
+/* ---------- debounced writes for task edits ---------- */
+const writeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const WRITE_DELAY = 400;
+
+function cancelWrites(ids: string[]) {
+  for (const id of ids) {
+    const t = writeTimers.get(id);
+    if (t) clearTimeout(t);
+    writeTimers.delete(id);
+  }
+}
+
+export const useStore = create<State & Actions>()(
+  persist(
+    (set, get) => {
+      /** Run a storage call; on failure tell the user and reload from storage. */
+      const save = (p: Promise<unknown>) =>
+        p.catch((e: unknown) => {
+          console.error(e);
+          get().showToast("Couldn't save the change. Reloading your data.");
+          void get().init();
+        });
+
+      const queueTaskWrite = (ids: string[]) => {
+        for (const id of ids) {
+          const prev = writeTimers.get(id);
+          if (prev) clearTimeout(prev);
+          writeTimers.set(
+            id,
+            setTimeout(() => {
+              writeTimers.delete(id);
+              const task = get().tasks[id];
+              if (task) void save(storage.upsertTasks([task]));
+            }, WRITE_DELAY),
+          );
+        }
+      };
+
+      const patchTasks = (ids: string[], patch: Partial<Task>, debounce = false) => {
+        const ts = now();
+        const tasks = { ...get().tasks };
+        const changed: Task[] = [];
+        for (const id of ids) {
+          if (!tasks[id]) continue;
+          tasks[id] = { ...tasks[id], ...patch, updatedAt: ts };
+          changed.push(tasks[id]);
+        }
+        set({ tasks });
+        if (debounce) queueTaskWrite(ids);
+        else {
+          cancelWrites(ids);
+          void save(storage.upsertTasks(changed));
+        }
+      };
+
+      const nextPosition = (chapterId: string, parentId: string | null) => {
+        let max = -1;
+        for (const t of Object.values(get().tasks)) {
+          if (t.chapterId === chapterId && t.parentId === parentId) max = Math.max(max, t.position);
+        }
+        return max + 1;
+      };
+
+      const createTask = (chapterId: string, parentId: string | null, position: number) => {
+        const ts = now();
+        const task: Task = {
+          id: uid(),
+          chapterId,
+          parentId,
+          title: "",
+          description: "",
+          urgent: false,
+          important: false,
+          deadline: null,
+          completedAt: null,
+          archivedAt: null,
+          position,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        const collapsed = { ...get().collapsed };
+        if (parentId) delete collapsed[parentId];
+        set({
+          tasks: { ...get().tasks, [task.id]: task },
+          collapsed,
+          selectedTaskId: task.id,
+          justCreatedId: task.id,
+          focusRequest: { id: task.id, nonce: Date.now() },
+        });
+        void save(storage.upsertTasks([task]));
+      };
+
+      const deleteTaskNow = (id: string) => {
+        const ids = [id, ...descendantIds(id, get().tasks)];
+        cancelWrites(ids);
+        const tasks = { ...get().tasks };
+        for (const i of ids) delete tasks[i];
+        const sel = get().selectedTaskId;
+        set({ tasks, selectedTaskId: sel && ids.includes(sel) ? null : sel });
+        void save(storage.deleteTask(id));
+      };
+
+      return {
+        storageKind: storage.kind,
+        status: "idle",
+        error: null,
+        chapters: {},
+        tasks: {},
+        activeChapterId: null,
+        selectedTaskId: null,
+        justCreatedId: null,
+        focusRequest: null,
+        dialog: null,
+        toast: null,
+
+        showList: true,
+        showArchived: false,
+        direction: "TB",
+        collapsed: {},
+        mobileView: "graph",
+        // The inline script in app/layout.tsx has already applied the saved theme.
+        theme:
+          typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light",
+
+        async init() {
+          set({ status: "loading", error: null });
+          try {
+            let snap = await storage.loadAll();
+            if (snap.chapters.length === 0) {
+              snap = sampleData();
+              await storage.upsertChapters(snap.chapters);
+              await storage.upsertTasks(snap.tasks);
+            }
+            const chapters = Object.fromEntries(snap.chapters.map((c) => [c.id, c]));
+            const tasks = Object.fromEntries(snap.tasks.map((t) => [t.id, t]));
+            const prevActive = get().activeChapterId;
+            const sorted = [...snap.chapters].sort((a, b) => a.position - b.position);
+            set({
+              chapters,
+              tasks,
+              status: "ready",
+              activeChapterId: prevActive && chapters[prevActive] ? prevActive : (sorted[0]?.id ?? null),
+            });
+          } catch (e) {
+            console.error(e);
+            set({ status: "error", error: e instanceof Error ? e.message : String(e) });
+          }
+        },
+
+        reset() {
+          set({ chapters: {}, tasks: {}, status: "idle", selectedTaskId: null, activeChapterId: null });
+        },
+
+        setActiveChapter(id) {
+          set({ activeChapterId: id, selectedTaskId: null });
+        },
+
+        addChapter(title) {
+          const existing = Object.values(get().chapters);
+          const chapter: Chapter = {
+            id: uid(),
+            title: title.trim() || "Untitled chapter",
+            color: CHAPTER_COLORS[existing.length % CHAPTER_COLORS.length],
+            position: existing.reduce((m, c) => Math.max(m, c.position), -1) + 1,
+            createdAt: now(),
+          };
+          set({ chapters: { ...get().chapters, [chapter.id]: chapter }, activeChapterId: chapter.id, selectedTaskId: null });
+          void save(storage.upsertChapters([chapter]));
+        },
+
+        updateChapter(id, patch) {
+          const c = get().chapters[id];
+          if (!c) return;
+          const next = { ...c, ...patch };
+          set({ chapters: { ...get().chapters, [id]: next } });
+          void save(storage.upsertChapters([next]));
+        },
+
+        requestDeleteChapter(id) {
+          const c = get().chapters[id];
+          if (!c) return;
+          const count = Object.values(get().tasks).filter((t) => t.chapterId === id).length;
+          get().openDialog({
+            title: `Delete chapter "${c.title}"?`,
+            message: `This permanently deletes the chapter and its ${count} task${count === 1 ? "" : "s"}.`,
+            actions: [
+              { label: "Cancel" },
+              {
+                label: "Delete chapter",
+                tone: "danger",
+                run: () => {
+                  const tasks = { ...get().tasks };
+                  const removed: string[] = [];
+                  for (const t of Object.values(tasks)) {
+                    if (t.chapterId === id) {
+                      delete tasks[t.id];
+                      removed.push(t.id);
+                    }
+                  }
+                  cancelWrites(removed);
+                  const chapters = { ...get().chapters };
+                  delete chapters[id];
+                  const remaining = Object.values(chapters).sort((a, b) => a.position - b.position);
+                  set({
+                    chapters,
+                    tasks,
+                    selectedTaskId: null,
+                    activeChapterId: get().activeChapterId === id ? (remaining[0]?.id ?? null) : get().activeChapterId,
+                  });
+                  void save(storage.deleteChapter(id));
+                },
+              },
+            ],
+          });
+        },
+
+        addTask(chapterId, parentId) {
+          createTask(chapterId, parentId, nextPosition(chapterId, parentId));
+        },
+
+        addSibling(id) {
+          const t = get().tasks[id];
+          if (!t) return;
+          // Insert directly after this task.
+          const siblings = Object.values(get().tasks)
+            .filter((s) => s.chapterId === t.chapterId && s.parentId === t.parentId && s.position > t.position)
+            .sort((a, b) => a.position - b.position);
+          const pos = siblings.length ? (t.position + siblings[0].position) / 2 : t.position + 1;
+          createTask(t.chapterId, t.parentId, pos);
+        },
+
+        updateTask(id, patch) {
+          patchTasks([id], patch, true);
+        },
+
+        toggleComplete(id) {
+          const t = get().tasks[id];
+          if (!t) return;
+          if (t.completedAt) {
+            patchTasks([id], { completedAt: null });
+            return;
+          }
+          const tasks = get().tasks;
+          const open = descendantIds(id, tasks).filter((d) => !tasks[d].completedAt && !tasks[d].archivedAt);
+          const ts = now();
+          if (open.length === 0) {
+            patchTasks([id], { completedAt: ts });
+            return;
+          }
+          get().openDialog({
+            title: "Complete subtasks too?",
+            message: `"${t.title || "Untitled task"}" has ${open.length} open subtask${open.length === 1 ? "" : "s"}.`,
+            actions: [
+              { label: "Cancel" },
+              { label: "Only this task", run: () => patchTasks([id], { completedAt: ts }) },
+              { label: "Complete all", tone: "primary", run: () => patchTasks([id, ...open], { completedAt: ts }) },
+            ],
+          });
+        },
+
+        toggleArchive(id) {
+          const t = get().tasks[id];
+          if (!t) return;
+          const ids = [id, ...descendantIds(id, get().tasks)];
+          patchTasks(ids, { archivedAt: t.archivedAt ? null : now() });
+          if (!t.archivedAt && !get().showArchived) {
+            get().showToast("Task archived. Turn on \"Show archived\" to see it.");
+            set({ selectedTaskId: null });
+          }
+        },
+
+        requestDeleteTask(id) {
+          const t = get().tasks[id];
+          if (!t) return;
+          const n = descendantIds(id, get().tasks).length;
+          get().openDialog({
+            title: `Delete "${t.title || "Untitled task"}"?`,
+            message:
+              n > 0
+                ? `This also deletes its ${n} subtask${n === 1 ? "" : "s"}. This can't be undone. Use Archive to keep them instead.`
+                : "This can't be undone. Use Archive to keep it instead.",
+            actions: [
+              { label: "Cancel" },
+              { label: n > 0 ? `Delete ${n + 1} tasks` : "Delete", tone: "danger", run: () => deleteTaskNow(id) },
+            ],
+          });
+        },
+
+        select(id) {
+          set({ selectedTaskId: id, justCreatedId: null });
+        },
+
+        focusTask(id) {
+          set({ selectedTaskId: id, justCreatedId: null, focusRequest: { id, nonce: Date.now() } });
+        },
+
+        toggleCollapsed(id) {
+          const collapsed = { ...get().collapsed };
+          if (collapsed[id]) delete collapsed[id];
+          else collapsed[id] = true;
+          set({ collapsed });
+        },
+
+        setShowList: (v) => set({ showList: v }),
+        setShowArchived: (v) => set({ showArchived: v }),
+        setDirection: (d) => set({ direction: d }),
+        setMobileView: (v) => set({ mobileView: v }),
+        toggleTheme() {
+          const theme = get().theme === "dark" ? "light" : "dark";
+          document.documentElement.classList.toggle("dark", theme === "dark");
+          try {
+            localStorage.setItem("tasktree:theme", theme);
+          } catch {}
+          set({ theme });
+        },
+
+        openDialog: (d) => set({ dialog: d }),
+        closeDialog: () => set({ dialog: null }),
+        showToast(msg) {
+          set({ toast: msg });
+          setTimeout(() => {
+            if (get().toast === msg) set({ toast: null });
+          }, 3500);
+        },
+
+        exportData() {
+          return { chapters: Object.values(get().chapters), tasks: Object.values(get().tasks) };
+        },
+
+        async importData(s) {
+          if (!Array.isArray(s?.chapters) || !Array.isArray(s?.tasks)) {
+            get().showToast("That file isn't a TaskTree export.");
+            return;
+          }
+          try {
+            await storage.upsertChapters(s.chapters);
+            await storage.upsertTasks(s.tasks);
+            await get().init();
+            get().showToast(`Imported ${s.chapters.length} chapters and ${s.tasks.length} tasks.`);
+          } catch (e) {
+            console.error(e);
+            get().showToast("Import failed. See the browser console for details.");
+          }
+        },
+      };
+    },
+    {
+      name: "tasktree:ui:v1",
+      partialize: (s) => ({
+        showList: s.showList,
+        showArchived: s.showArchived,
+        direction: s.direction,
+        collapsed: s.collapsed,
+        activeChapterId: s.activeChapterId,
+        mobileView: s.mobileView,
+      }),
+    },
+  ),
+);
+
+/** Flush pending debounced writes when the tab closes. */
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", () => {
+    const ids = [...writeTimers.keys()];
+    cancelWrites(ids);
+    const tasks = ids.map((id) => useStore.getState().tasks[id]).filter(Boolean);
+    if (tasks.length) void storage.upsertTasks(tasks);
+  });
+}
+
+/* ---------- first-run sample data ---------- */
+function sampleData(): Snapshot {
+  const ts = now();
+  const chapterId = uid();
+  const chapter: Chapter = { id: chapterId, title: "Getting started", color: CHAPTER_COLORS[0], position: 0, createdAt: ts };
+  const mk = (title: string, parentId: string | null, position: number, extra: Partial<Task> = {}): Task => ({
+    id: uid(),
+    chapterId,
+    parentId,
+    title,
+    description: "",
+    urgent: false,
+    important: false,
+    deadline: null,
+    completedAt: null,
+    archivedAt: null,
+    position,
+    createdAt: ts,
+    updatedAt: ts,
+    ...extra,
+  });
+  const a = mk("Click a task to edit it", null, 0, {
+    important: true,
+    description: "Title, description, urgency/importance and a deadline live in the side panel.",
+  });
+  const b = mk("Add subtasks with the + button", null, 1, { urgent: true, important: true });
+  const b1 = mk("Subtasks show up as children", b.id, 0, { completedAt: ts });
+  const b2 = mk("Nest as deep as you like", b.id, 1);
+  const b2a = mk("Like this", b2.id, 0);
+  const c = mk("Archive what you no longer need", null, 2, { archivedAt: ts });
+  return { chapters: [chapter], tasks: [a, b, b1, b2, b2a, c] };
+}
