@@ -55,6 +55,7 @@ function Row({ task, depth, tree, color }: { task: Task; depth: number; tree: Ch
   const toggleComplete = useStore((s) => s.toggleComplete);
   const focusTask = useStore((s) => s.focusTask);
   const addTask = useStore((s) => s.addTask);
+  const reorderTask = useStore((s) => s.reorderTask);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -71,9 +72,26 @@ function Row({ task, depth, tree, color }: { task: Task; depth: number; tree: Ch
     <>
       <div
         ref={ref}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/tasktree-task", task.id);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const from = e.dataTransfer.getData("text/tasktree-task");
+          if (!from) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          reorderTask(from, task.id, e.clientY > rect.top + rect.height / 2 ? "after" : "before");
+        }}
         onClick={() => focusTask(task.id)}
         className={[
-          "group flex cursor-pointer items-center gap-1.5 py-1.5 pr-3 text-[13px]",
+          "group flex cursor-grab items-center gap-1.5 py-1.5 pr-3 text-[13px] active:cursor-grabbing",
           selected ? "bg-indigo-50 dark:bg-indigo-500/15" : "hover:bg-slate-50 dark:hover:bg-slate-800",
         ].join(" ")}
         style={{ paddingLeft: 10 + depth * 18 }}

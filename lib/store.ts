@@ -44,10 +44,12 @@ type Actions = {
   setActiveChapter: (id: string) => void;
   addChapter: (title: string) => void;
   updateChapter: (id: string, patch: Partial<Pick<Chapter, "title" | "color">>) => void;
+  reorderChapter: (draggedId: string, targetId: string, placement: "before" | "after") => void;
   requestDeleteChapter: (id: string) => void;
 
   addTask: (chapterId: string, parentId: string | null) => void;
   addSibling: (id: string) => void;
+  reorderTask: (draggedId: string, targetId: string, placement: "before" | "after") => void;
   updateTask: (id: string, patch: Partial<Omit<Task, "id" | "chapterId" | "createdAt">>) => void;
   toggleComplete: (id: string) => void;
   toggleArchive: (id: string) => void;
@@ -251,6 +253,22 @@ export const useStore = create<State & Actions>()(
           void save(storage.upsertChapters([next]));
         },
 
+        reorderChapter(draggedId, targetId, placement) {
+          const chapters = get().chapters;
+          if (!chapters[draggedId] || !chapters[targetId] || draggedId === targetId) return;
+          const ordered = Object.values(chapters).sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+          const dragged = ordered.find((c) => c.id === draggedId);
+          if (!dragged) return;
+          const remaining = ordered.filter((c) => c.id !== draggedId);
+          const targetIndex = remaining.findIndex((c) => c.id === targetId);
+          if (targetIndex < 0) return;
+          const insertIndex = placement === "before" ? targetIndex : targetIndex + 1;
+          remaining.splice(insertIndex, 0, dragged);
+          const updated = remaining.map((c, position) => ({ ...c, position, createdAt: c.createdAt }));
+          set({ chapters: Object.fromEntries(updated.map((c) => [c.id, c])) });
+          void save(storage.upsertChapters(updated));
+        },
+
         requestDeleteChapter(id) {
           const c = get().chapters[id];
           if (!c) return;
@@ -302,6 +320,26 @@ export const useStore = create<State & Actions>()(
             .sort((a, b) => a.position - b.position);
           const pos = siblings.length ? (t.position + siblings[0].position) / 2 : t.position + 1;
           createTask(t.chapterId, t.parentId, pos);
+        },
+
+        reorderTask(draggedId, targetId, placement) {
+          const tasks = get().tasks;
+          const dragged = tasks[draggedId];
+          const target = tasks[targetId];
+          if (!dragged || !target || draggedId === targetId) return;
+          if (dragged.chapterId !== target.chapterId || dragged.parentId !== target.parentId) return;
+          const siblings = Object.values(tasks)
+            .filter((t) => t.chapterId === dragged.chapterId && t.parentId === dragged.parentId)
+            .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+          const remaining = siblings.filter((t) => t.id !== draggedId);
+          const targetIndex = remaining.findIndex((t) => t.id === targetId);
+          if (targetIndex < 0) return;
+          remaining.splice(placement === "before" ? targetIndex : targetIndex + 1, 0, dragged);
+          const ts = now();
+          const updated = remaining.map((t, position) => ({ ...t, position, updatedAt: ts }));
+          set({ tasks: { ...tasks, ...Object.fromEntries(updated.map((t) => [t.id, t])) } });
+          cancelWrites(updated.map((t) => t.id));
+          void save(storage.upsertTasks(updated));
         },
 
         updateTask(id, patch) {

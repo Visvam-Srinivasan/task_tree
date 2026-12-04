@@ -8,10 +8,12 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
   const chapters = useStore((s) => s.chapters);
   const tasks = useStore((s) => s.tasks);
   const activeId = useStore((s) => s.activeChapterId);
-  const { setActiveChapter, addChapter, updateChapter, requestDeleteChapter } = useStore.getState();
+  const { setActiveChapter, addChapter, updateChapter, reorderChapter, requestDeleteChapter } = useStore.getState();
   const [newTitle, setNewTitle] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<{ id: string; placement: "before" | "after" } | null>(null);
 
   const sorted = Object.values(chapters).sort((a, b) => a.position - b.position);
   const progress = (id: string) => {
@@ -33,7 +35,41 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
           const { total, done } = progress(c.id);
           const active = c.id === activeId;
           return (
-            <li key={c.id}>
+            <li
+              key={c.id}
+              draggable={editingId !== c.id}
+              onDragStart={(e) => {
+                setDraggedId(c.id);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/tasktree-chapter", c.id);
+              }}
+              onDragEnd={() => {
+                setDraggedId(null);
+                setDragOver(null);
+              }}
+              onDragOver={(e) => {
+                if (!draggedId || draggedId === c.id) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                const rect = e.currentTarget.getBoundingClientRect();
+                const placement = e.clientY > rect.top + rect.height / 2 ? "after" : "before";
+                setDragOver({ id: c.id, placement });
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = e.dataTransfer.getData("text/tasktree-chapter") || draggedId;
+                if (from) {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  reorderChapter(from, c.id, e.clientY > rect.top + rect.height / 2 ? "after" : "before");
+                }
+                setDraggedId(null);
+                setDragOver(null);
+              }}
+              className={[
+                dragOver?.id === c.id && dragOver.placement === "before" ? "border-t-2 border-indigo-500" : "",
+                dragOver?.id === c.id && dragOver.placement === "after" ? "border-b-2 border-indigo-500" : "",
+              ].join(" ")}
+            >
               {editingId === c.id ? (
                 <form
                   onSubmit={(e) => {
