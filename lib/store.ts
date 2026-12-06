@@ -54,6 +54,7 @@ type Actions = {
   toggleComplete: (id: string) => void;
   toggleArchive: (id: string) => void;
   requestDeleteTask: (id: string) => void;
+  requestDeleteArchivedTasks: () => void;
 
   select: (id: string | null) => void;
   focusTask: (id: string) => void;
@@ -395,6 +396,45 @@ export const useStore = create<State & Actions>()(
             actions: [
               { label: "Cancel" },
               { label: n > 0 ? `Delete ${n + 1} tasks` : "Delete", tone: "danger", run: () => deleteTaskNow(id) },
+            ],
+          });
+        },
+
+        requestDeleteArchivedTasks() {
+          const archivedIds = Object.values(get().tasks).filter((t) => t.archivedAt).map((t) => t.id);
+          if (!archivedIds.length) return;
+
+          const removed = new Set<string>();
+          for (const id of archivedIds) {
+            removed.add(id);
+            for (const descendantId of descendantIds(id, get().tasks)) removed.add(descendantId);
+          }
+
+          get().openDialog({
+            title: "Delete all archived tasks?",
+            message: `This permanently deletes all ${archivedIds.length} archived task${archivedIds.length === 1 ? "" : "s"} and included subtasks. This can't be undone.`,
+            actions: [
+              { label: "Cancel" },
+              {
+                label: "Delete all archived",
+                tone: "danger",
+                run: () => {
+                  const tasks = { ...get().tasks };
+                  const deleteRoots = [...removed].filter((id) => {
+                    const parentId = tasks[id]?.parentId;
+                    return !parentId || !removed.has(parentId);
+                  });
+                  for (const id of removed) delete tasks[id];
+                  cancelWrites([...removed]);
+                  const selectedTaskId = get().selectedTaskId;
+                  set({
+                    tasks,
+                    selectedTaskId: selectedTaskId && removed.has(selectedTaskId) ? null : selectedTaskId,
+                  });
+                  for (const id of deleteRoots) void save(storage.deleteTask(id));
+                  get().showToast(`Deleted ${removed.size} archived task${removed.size === 1 ? "" : "s"}.`);
+                },
+              },
             ],
           });
         },

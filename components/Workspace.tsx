@@ -169,6 +169,7 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
   const direction = useStore((s) => s.direction);
   const mobileView = useStore((s) => s.mobileView);
   const storageKind = useStore((s) => s.storageKind);
+  const archivedCount = useStore((s) => Object.values(s.tasks).filter((t) => t.archivedAt).length);
   const s = useStore.getState();
   const fileRef = useRef<HTMLInputElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -247,6 +248,16 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
                 >
                   Show archived
                   <Switch on={showArchived} />
+                </button>
+                <button
+                  onClick={() => {
+                    setMoreOpen(false);
+                    s.requestDeleteArchivedTasks();
+                  }}
+                  disabled={archivedCount === 0}
+                  className="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-500/10"
+                >
+                  Delete all archived tasks
                 </button>
                 <div className="flex items-center justify-between px-3 py-1.5 text-slate-700 dark:text-slate-200">
                   Layout

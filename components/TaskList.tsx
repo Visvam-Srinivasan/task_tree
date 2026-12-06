@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { visibleChildren } from "@/lib/layout";
 import { QUADRANTS, deadlineState, formatDeadline, quadrantOf, type ChildrenMap } from "@/lib/tree";
@@ -13,6 +13,8 @@ export default function TaskList() {
   const tasks = useStore((s) => s.tasks);
   const showArchived = useStore((s) => s.showArchived);
   const addTask = useStore((s) => s.addTask);
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverTask, setDragOverTask] = useState<{ id: string; placement: "before" | "after" } | null>(null);
 
   const children = useMemo(() => {
     const list = Object.values(tasks).filter((t) => t.chapterId === chapterId);
@@ -41,14 +43,44 @@ export default function TaskList() {
         {roots.length === 0 ? (
           <p className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">No tasks yet. Add one with “+ Task”.</p>
         ) : (
-          roots.map((t) => <Row key={t.id} task={t} depth={0} tree={children} color={chapter.color} />)
+          roots.map((t) => (
+            <Row
+              key={t.id}
+              task={t}
+              depth={0}
+              tree={children}
+              color={chapter.color}
+              draggedTaskId={draggedTaskId}
+              dragOverTask={dragOverTask}
+              setDraggedTaskId={setDraggedTaskId}
+              setDragOverTask={setDragOverTask}
+            />
+          ))
         )}
       </div>
     </div>
   );
 }
 
-function Row({ task, depth, tree, color }: { task: Task; depth: number; tree: ChildrenMap; color: string }) {
+function Row({
+  task,
+  depth,
+  tree,
+  color,
+  draggedTaskId,
+  dragOverTask,
+  setDraggedTaskId,
+  setDragOverTask,
+}: {
+  task: Task;
+  depth: number;
+  tree: ChildrenMap;
+  color: string;
+  draggedTaskId: string | null;
+  dragOverTask: { id: string; placement: "before" | "after" } | null;
+  setDraggedTaskId: (id: string | null) => void;
+  setDragOverTask: (value: { id: string; placement: "before" | "after" } | null) => void;
+}) {
   const selected = useStore((s) => s.selectedTaskId === task.id);
   const collapsed = useStore((s) => Boolean(s.collapsed[task.id]));
   const toggleCollapsed = useStore((s) => s.toggleCollapsed);
@@ -74,12 +106,23 @@ function Row({ task, depth, tree, color }: { task: Task; depth: number; tree: Ch
         ref={ref}
         draggable
         onDragStart={(e) => {
+          setDraggedTaskId(task.id);
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/tasktree-task", task.id);
         }}
+        onDragEnd={() => {
+          setDraggedTaskId(null);
+          setDragOverTask(null);
+        }}
         onDragOver={(e) => {
+          if (!draggedTaskId || draggedTaskId === task.id) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
+          const rect = e.currentTarget.getBoundingClientRect();
+          setDragOverTask({
+            id: task.id,
+            placement: e.clientY > rect.top + rect.height / 2 ? "after" : "before",
+          });
         }}
         onDrop={(e) => {
           e.preventDefault();
@@ -88,11 +131,16 @@ function Row({ task, depth, tree, color }: { task: Task; depth: number; tree: Ch
           if (!from) return;
           const rect = e.currentTarget.getBoundingClientRect();
           reorderTask(from, task.id, e.clientY > rect.top + rect.height / 2 ? "after" : "before");
+          setDraggedTaskId(null);
+          setDragOverTask(null);
         }}
         onClick={() => focusTask(task.id)}
         className={[
           "group flex cursor-grab items-center gap-1.5 py-1.5 pr-3 text-[13px] active:cursor-grabbing",
           selected ? "bg-indigo-50 dark:bg-indigo-500/15" : "hover:bg-slate-50 dark:hover:bg-slate-800",
+          draggedTaskId === task.id ? "opacity-40" : "",
+          dragOverTask?.id === task.id && dragOverTask.placement === "before" ? "border-t-2 border-indigo-500" : "",
+          dragOverTask?.id === task.id && dragOverTask.placement === "after" ? "border-b-2 border-indigo-500" : "",
         ].join(" ")}
         style={{ paddingLeft: 10 + depth * 18 }}
       >
@@ -150,7 +198,19 @@ function Row({ task, depth, tree, color }: { task: Task; depth: number; tree: Ch
         </button>
       </div>
       {!collapsed &&
-        kids.map((k) => <Row key={k.id} task={k} depth={depth + 1} tree={tree} color={color} />)}
+        kids.map((k) => (
+          <Row
+            key={k.id}
+            task={k}
+            depth={depth + 1}
+            tree={tree}
+            color={color}
+            draggedTaskId={draggedTaskId}
+            dragOverTask={dragOverTask}
+            setDraggedTaskId={setDraggedTaskId}
+            setDragOverTask={setDragOverTask}
+          />
+        ))}
     </>
   );
 }
