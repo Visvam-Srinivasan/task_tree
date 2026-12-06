@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { CHAPTER_COLORS } from "@/lib/tree";
+import { CHAPTER_COLORS, todayISO } from "@/lib/tree";
 
 export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) {
   const chapters = useStore((s) => s.chapters);
   const tasks = useStore((s) => s.tasks);
   const activeId = useStore((s) => s.activeChapterId);
-  const { setActiveChapter, addChapter, updateChapter, reorderChapter, requestDeleteChapter } = useStore.getState();
+  const activeView = useStore((s) => s.activeView);
+  const { setActiveChapter, setTodoToday, addChapter, updateChapter, reorderChapter, requestDeleteChapter } = useStore.getState();
   const [newTitle, setNewTitle] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -16,6 +17,7 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
   const [dragOver, setDragOver] = useState<{ id: string; placement: "before" | "after" } | null>(null);
 
   const sorted = Object.values(chapters).sort((a, b) => a.position - b.position);
+  const todayCount = Object.values(tasks).filter((t) => t.deadline === todayISO() && !t.archivedAt).length;
   const progress = (id: string) => {
     let total = 0;
     let done = 0;
@@ -29,11 +31,29 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
 
   return (
     <nav className="flex h-full w-48 flex-col border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
+      <button
+        type="button"
+        onClick={() => {
+          setTodoToday();
+          onPicked?.();
+        }}
+        className={[
+          "mx-2 mt-3 flex items-center gap-2 rounded-lg px-2 py-2 text-left text-sm",
+          activeView === "today"
+            ? "bg-white dark:bg-slate-900 font-medium text-slate-900 dark:text-slate-100 shadow-sm"
+            : "text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800/70",
+        ].join(" ")}
+      >
+        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-100 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+          {todayCount}
+        </span>
+        <span className="flex-1">To-do Today</span>
+      </button>
       <div className="px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Chapters</div>
       <ul className="flex-1 space-y-0.5 overflow-y-auto px-2">
         {sorted.map((c) => {
           const { total, done } = progress(c.id);
-          const active = c.id === activeId;
+          const active = activeView === "chapters" && c.id === activeId;
           return (
             <li
               key={c.id}

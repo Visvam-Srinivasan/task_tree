@@ -22,6 +22,7 @@ type State = {
   chapters: Record<string, Chapter>;
   tasks: Record<string, Task>;
   activeChapterId: string | null;
+  activeView: "chapters" | "today";
   selectedTaskId: string | null;
   justCreatedId: string | null;
   focusRequest: { id: string; nonce: number } | null;
@@ -42,6 +43,7 @@ type Actions = {
   reset: () => void;
 
   setActiveChapter: (id: string) => void;
+  setTodoToday: () => void;
   addChapter: (title: string) => void;
   updateChapter: (id: string, patch: Partial<Pick<Chapter, "title" | "color">>) => void;
   reorderChapter: (draggedId: string, targetId: string, placement: "before" | "after") => void;
@@ -185,6 +187,7 @@ export const useStore = create<State & Actions>()(
         chapters: {},
         tasks: {},
         activeChapterId: null,
+        activeView: "chapters",
         selectedTaskId: null,
         justCreatedId: null,
         focusRequest: null,
@@ -226,11 +229,15 @@ export const useStore = create<State & Actions>()(
         },
 
         reset() {
-          set({ chapters: {}, tasks: {}, status: "idle", selectedTaskId: null, activeChapterId: null });
+          set({ chapters: {}, tasks: {}, status: "idle", selectedTaskId: null, activeChapterId: null, activeView: "chapters" });
         },
 
         setActiveChapter(id) {
-          set({ activeChapterId: id, selectedTaskId: null });
+          set({ activeChapterId: id, activeView: "chapters", selectedTaskId: null });
+        },
+
+        setTodoToday() {
+          set({ activeView: "today", selectedTaskId: null });
         },
 
         addChapter(title) {
@@ -242,7 +249,7 @@ export const useStore = create<State & Actions>()(
             position: existing.reduce((m, c) => Math.max(m, c.position), -1) + 1,
             createdAt: now(),
           };
-          set({ chapters: { ...get().chapters, [chapter.id]: chapter }, activeChapterId: chapter.id, selectedTaskId: null });
+          set({ chapters: { ...get().chapters, [chapter.id]: chapter }, activeChapterId: chapter.id, activeView: "chapters", selectedTaskId: null });
           void save(storage.upsertChapters([chapter]));
         },
 
@@ -505,6 +512,7 @@ export const useStore = create<State & Actions>()(
         direction: s.direction,
         collapsed: s.collapsed,
         activeChapterId: s.activeChapterId,
+        activeView: s.activeView,
         mobileView: s.mobileView,
       }),
     },

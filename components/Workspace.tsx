@@ -61,7 +61,7 @@ function useShortcuts() {
       const s = useStore.getState();
       if (s.dialog || isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       const id = s.selectedTaskId;
-      if (e.key === "n" && s.activeChapterId) {
+      if (e.key === "n" && s.activeView === "chapters" && s.activeChapterId) {
         e.preventDefault();
         s.addTask(s.activeChapterId, null);
         return;

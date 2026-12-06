@@ -1,6 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { Chapter, LayoutDirection, Task } from "./types";
-import { buildChildrenMap, type ChildrenMap } from "./tree";
+import { buildChildrenMap, todayISO, type ChildrenMap } from "./tree";
 
 export const TASK_W = 260;
 export const TASK_H = 108;
@@ -142,3 +142,69 @@ export function buildGraph(
 
   return { nodes, edges };
 }
+
+/** Build a forest containing today's tasks and every parent up to their chapter. */
+export function buildTodayGraph(
+  chapters: Chapter[],
+  allTasks: Task[],
+  opts: { showArchived: boolean; direction: LayoutDirection },
+): { nodes: FlowNode[]; edges: Edge[] } {
+  const today = todayISO();
+  const matches = allTasks.filter((t) => t.deadline === today && (opts.showArchived || !t.archivedAt));
+  if (!matches.length) return { nodes: [], edges: [] };
+
+  const byId = new Map(allTasks.map((t) => [t.id, t]));
+  const included = new Set<string>();
+  for (const match of matches) {
+    included.add(match.id);
+    let parentId = match.parentId;
+    while (parentId) {
+      if (included.has(parentId)) break;
+      included.add(parentId);
+      parentId = byId.get(parentId)?.parentId ?? null;
+    }
+  }
+
+  const chapterIds = new Set(matches.map((t) => t.chapterId));
+  const orderedChapters = chapters
+    .filter((chapter) => chapterIds.has(chapter.id))
+    .sort((a, b) => a.position - b.position);
+
+  const nodes: FlowNode[] = [];
+  const edges: Edge[] = [];
+  let offset = 0;
+
+  for (const chapter of orderedChapters) {
+    const closure = allTasks.filter((t) => t.chapterId === chapter.id && included.has(t.id));
+    const result = buildGraph(chapter, closure, {
+      showArchived: opts.showArchived,
+      collapsed: {},
+      direction: opts.direction,
+    });
+
+    if (opts.direction === "TB") {
+      const xs = result.nodes.map((node) => node.position.x);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      for (const node of result.nodes) {
+        node.position = { ...node.position, x: node.position.x - minX + offset };
+      }
+      offset += maxX - minX + SIB_GAP_FOR_FOREST;
+    } else {
+      const ys = result.nodes.map((node) => node.position.y);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      for (const node of result.nodes) {
+        node.position = { ...node.position, y: node.position.y - minY + offset };
+      }
+      offset += maxY - minY + SIB_GAP_FOR_FOREST;
+    }
+
+    nodes.push(...result.nodes);
+    edges.push(...result.edges);
+  }
+
+  return { nodes, edges };
+}
+
+const SIB_GAP_FOR_FOREST = 80;

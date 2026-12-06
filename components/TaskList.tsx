@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { visibleChildren } from "@/lib/layout";
-import { QUADRANTS, deadlineState, formatDeadline, quadrantOf, type ChildrenMap } from "@/lib/tree";
+import { QUADRANTS, deadlineState, formatDeadline, quadrantOf, todayISO, type ChildrenMap } from "@/lib/tree";
 import type { Task } from "@/lib/types";
 import AnimatedCheckbox from "./AnimatedCheckbox";
 
 export default function TaskList() {
+  const activeView = useStore((s) => s.activeView);
   const chapterId = useStore((s) => s.activeChapterId);
   const chapter = useStore((s) => (chapterId ? s.chapters[chapterId] : undefined));
   const tasks = useStore((s) => s.tasks);
@@ -16,10 +17,42 @@ export default function TaskList() {
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverTask, setDragOverTask] = useState<{ id: string; placement: "before" | "after" } | null>(null);
 
+  const todayTasks = useMemo(() => {
+    const today = todayISO();
+    return Object.values(tasks)
+      .filter((t) => t.deadline === today && (showArchived || !t.archivedAt))
+      .sort((a, b) => {
+        const chapterA = useStore.getState().chapters[a.chapterId]?.position ?? 0;
+        const chapterB = useStore.getState().chapters[b.chapterId]?.position ?? 0;
+        return chapterA - chapterB || a.position - b.position;
+      });
+  }, [tasks, showArchived]);
+
   const children = useMemo(() => {
     const list = Object.values(tasks).filter((t) => t.chapterId === chapterId);
     return visibleChildren(list, showArchived);
   }, [tasks, chapterId, showArchived]);
+
+  if (activeView === "today") {
+    return (
+      <div className="flex h-full flex-col bg-white dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-indigo-500" />
+            <h2 className="truncate text-sm font-semibold text-slate-800 dark:text-slate-200">To-do Today</h2>
+          </div>
+          <span className="text-xs text-slate-400 dark:text-slate-500">{todayTasks.length} task{todayTasks.length === 1 ? "" : "s"}</span>
+        </div>
+        <div className="flex-1 overflow-y-auto py-1">
+          {todayTasks.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">No tasks are due today.</p>
+          ) : (
+            todayTasks.map((task) => <TodayRow key={task.id} task={task} />)
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (!chapter) return null;
   const roots = children.get(null) ?? [];
@@ -57,6 +90,39 @@ export default function TaskList() {
             />
           ))
         )}
+      </div>
+    </div>
+  );
+}
+
+function TodayRow({ task }: { task: Task }) {
+  const selected = useStore((s) => s.selectedTaskId === task.id);
+  const chapter = useStore((s) => s.chapters[task.chapterId]);
+  const focusTask = useStore((s) => s.focusTask);
+  const toggleComplete = useStore((s) => s.toggleComplete);
+  const q = QUADRANTS[quadrantOf(task)];
+
+  return (
+    <div
+      onClick={() => focusTask(task.id)}
+      className={[
+        "group flex cursor-pointer items-center gap-2 px-4 py-2 text-[13px]",
+        selected ? "bg-indigo-50 dark:bg-indigo-500/15" : "hover:bg-slate-50 dark:hover:bg-slate-800",
+      ].join(" ")}
+    >
+      <AnimatedCheckbox size="sm" checked={Boolean(task.completedAt)} onToggle={() => toggleComplete(task.id)} color={chapter?.color} />
+      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: q.color }} />
+      <div className="min-w-0 flex-1">
+        <div
+          className={[
+            "truncate",
+            task.completedAt ? "text-slate-400 line-through dark:text-slate-500" : "text-slate-800 dark:text-slate-200",
+            task.title ? "" : "italic text-slate-400",
+          ].join(" ")}
+        >
+          {task.title || "Untitled task"}
+        </div>
+        {chapter && <div className="truncate text-[10px] text-slate-400 dark:text-slate-500">{chapter.title}</div>}
       </div>
     </div>
   );
