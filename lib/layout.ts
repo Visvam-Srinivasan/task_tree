@@ -183,21 +183,19 @@ export function buildTodayGraph(
     });
 
     if (opts.direction === "TB") {
-      const xs = result.nodes.map((node) => node.position.x);
-      const minX = Math.min(...xs);
-      const maxX = Math.max(...xs);
+      const minX = Math.min(...result.nodes.map((node) => node.position.x));
+      const maxRight = Math.max(...result.nodes.map((node) => node.position.x + (node.width ?? TASK_W)));
       for (const node of result.nodes) {
         node.position = { ...node.position, x: node.position.x - minX + offset };
       }
-      offset += maxX - minX + SIB_GAP_FOR_FOREST;
+      offset += maxRight - minX + SIB_GAP_FOR_FOREST;
     } else {
-      const ys = result.nodes.map((node) => node.position.y);
-      const minY = Math.min(...ys);
-      const maxY = Math.max(...ys);
+      const minY = Math.min(...result.nodes.map((node) => node.position.y));
+      const maxBottom = Math.max(...result.nodes.map((node) => node.position.y + (node.height ?? TASK_H)));
       for (const node of result.nodes) {
         node.position = { ...node.position, y: node.position.y - minY + offset };
       }
-      offset += maxY - minY + SIB_GAP_FOR_FOREST;
+      offset += maxBottom - minY + SIB_GAP_FOR_FOREST;
     }
 
     nodes.push(...result.nodes);
