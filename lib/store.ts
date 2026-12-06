@@ -56,7 +56,7 @@ type Actions = {
   toggleComplete: (id: string) => void;
   toggleArchive: (id: string) => void;
   requestDeleteTask: (id: string) => void;
-  requestDeleteArchivedTasks: () => void;
+  requestDeleteArchivedTasks: (chapterId?: string) => void;
 
   select: (id: string | null) => void;
   focusTask: (id: string) => void;
@@ -407,8 +407,12 @@ export const useStore = create<State & Actions>()(
           });
         },
 
-        requestDeleteArchivedTasks() {
-          const archivedIds = Object.values(get().tasks).filter((t) => t.archivedAt).map((t) => t.id);
+        requestDeleteArchivedTasks(chapterId) {
+          const chapter = chapterId ? get().chapters[chapterId] : undefined;
+          if (chapterId && !chapter) return;
+          const archivedIds = Object.values(get().tasks)
+            .filter((t) => t.archivedAt && (!chapterId || t.chapterId === chapterId))
+            .map((t) => t.id);
           if (!archivedIds.length) return;
 
           const removed = new Set<string>();
@@ -418,12 +422,12 @@ export const useStore = create<State & Actions>()(
           }
 
           get().openDialog({
-            title: "Delete all archived tasks?",
-            message: `This permanently deletes all ${archivedIds.length} archived task${archivedIds.length === 1 ? "" : "s"} and included subtasks. This can't be undone.`,
+            title: chapter ? `Delete archived tasks in "${chapter.title}"?` : "Delete archived tasks for all chapters?",
+            message: `This permanently deletes ${archivedIds.length} archived task${archivedIds.length === 1 ? "" : "s"}${chapter ? ` in "${chapter.title}"` : " across all chapters"}, including their subtasks. This can't be undone.`,
             actions: [
               { label: "Cancel" },
               {
-                label: "Delete all archived",
+                label: chapter ? "Delete archived tasks" : "Delete for all chapters",
                 tone: "danger",
                 run: () => {
                   const tasks = { ...get().tasks };

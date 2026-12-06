@@ -257,7 +257,7 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
                   disabled={archivedCount === 0}
                   className="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-500/10"
                 >
-                  Delete all archived tasks
+                  Delete archived for all chapters
                 </button>
                 <div className="flex items-center justify-between px-3 py-1.5 text-slate-700 dark:text-slate-200">
                   Layout

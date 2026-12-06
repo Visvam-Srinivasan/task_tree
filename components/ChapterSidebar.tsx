@@ -9,12 +9,21 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
   const tasks = useStore((s) => s.tasks);
   const activeId = useStore((s) => s.activeChapterId);
   const activeView = useStore((s) => s.activeView);
-  const { setActiveChapter, setTodoToday, addChapter, updateChapter, reorderChapter, requestDeleteChapter } = useStore.getState();
+  const {
+    setActiveChapter,
+    setTodoToday,
+    addChapter,
+    updateChapter,
+    reorderChapter,
+    requestDeleteChapter,
+    requestDeleteArchivedTasks,
+  } = useStore.getState();
   const [newTitle, setNewTitle] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<{ id: string; placement: "before" | "after" } | null>(null);
+  const [chapterMenu, setChapterMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
   const sorted = Object.values(chapters).sort((a, b) => a.position - b.position);
   const todayCount = Object.values(tasks).filter((t) => t.deadline === todayISO() && !t.archivedAt).length;
@@ -130,6 +139,15 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
                     setActiveChapter(c.id);
                     onPicked?.();
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setChapterMenu({
+                      id: c.id,
+                      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 232)),
+                      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 60)),
+                    });
+                  }}
                   onDoubleClick={() => {
                     setEditingId(c.id);
                     setEditTitle(c.title);
@@ -166,6 +184,30 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
           );
         })}
       </ul>
+      {chapterMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setChapterMenu(null)} />
+          <div
+            role="menu"
+            className="fixed z-50 min-w-56 rounded-lg border border-slate-200 bg-white p-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+            style={{ left: chapterMenu.x, top: chapterMenu.y }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!Object.values(tasks).some((t) => t.chapterId === chapterMenu.id && t.archivedAt)}
+              onClick={() => {
+                const chapterId = chapterMenu.id;
+                setChapterMenu(null);
+                requestDeleteArchivedTasks(chapterId);
+              }}
+              className="w-full rounded-md px-3 py-2 text-left text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-500/10"
+            >
+              Delete archived tasks
+            </button>
+          </div>
+        </>
+      )}
       <form
         className="border-t border-slate-200 dark:border-slate-800 p-2"
         onSubmit={(e) => {

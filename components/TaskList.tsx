@@ -14,6 +14,7 @@ export default function TaskList() {
   const tasks = useStore((s) => s.tasks);
   const showArchived = useStore((s) => s.showArchived);
   const addTask = useStore((s) => s.addTask);
+  const requestDeleteArchivedTasks = useStore((s) => s.requestDeleteArchivedTasks);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverTask, setDragOverTask] = useState<{ id: string; placement: "before" | "after" } | null>(null);
 
@@ -56,6 +57,7 @@ export default function TaskList() {
 
   if (!chapter) return null;
   const roots = children.get(null) ?? [];
+  const archivedCount = Object.values(tasks).filter((task) => task.chapterId === chapter.id && task.archivedAt).length;
 
   return (
     <div className="flex h-full flex-col bg-white dark:bg-slate-900">
@@ -64,13 +66,24 @@ export default function TaskList() {
           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: chapter.color }} />
           <h2 className="truncate text-sm font-semibold text-slate-800 dark:text-slate-200">{chapter.title}</h2>
         </div>
-        <button
-          type="button"
-          onClick={() => addTask(chapter.id, null)}
-          className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"
-        >
-          + Task
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => requestDeleteArchivedTasks(chapter.id)}
+            disabled={archivedCount === 0}
+            className="rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-500/10"
+            title={`Delete archived tasks in ${chapter.title}`}
+          >
+            Delete archived
+          </button>
+          <button
+            type="button"
+            onClick={() => addTask(chapter.id, null)}
+            className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"
+          >
+            + Task
+          </button>
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto py-1">
         {roots.length === 0 ? (
