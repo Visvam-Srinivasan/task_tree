@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { visibleChildren } from "@/lib/layout";
-import { QUADRANTS, deadlineState, formatDeadline, quadrantOf, todayISO, type ChildrenMap } from "@/lib/tree";
+import { QUADRANTS, deadlineState, formatDeadline, isDueTodayOrOverdue, quadrantOf, type ChildrenMap } from "@/lib/tree";
 import type { Task } from "@/lib/types";
 import AnimatedCheckbox from "./AnimatedCheckbox";
 
@@ -19,9 +19,8 @@ export default function TaskList() {
   const [dragOverTask, setDragOverTask] = useState<{ id: string; placement: "before" | "after" } | null>(null);
 
   const todayTasks = useMemo(() => {
-    const today = todayISO();
     return Object.values(tasks)
-      .filter((t) => t.deadline === today && (showArchived || !t.archivedAt))
+      .filter((t) => isDueTodayOrOverdue(t) && (showArchived || !t.archivedAt))
       .sort((a, b) => {
         const chapterA = useStore.getState().chapters[a.chapterId]?.position ?? 0;
         const chapterB = useStore.getState().chapters[b.chapterId]?.position ?? 0;
@@ -46,7 +45,7 @@ export default function TaskList() {
         </div>
         <div className="flex-1 overflow-y-auto py-1">
           {todayTasks.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">No tasks are due today.</p>
+            <p className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">No tasks are due today or overdue.</p>
           ) : (
             todayTasks.map((task) => <TodayRow key={task.id} task={task} />)
           )}

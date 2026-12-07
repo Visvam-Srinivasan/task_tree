@@ -1,6 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { Chapter, LayoutDirection, Task } from "./types";
-import { buildChildrenMap, todayISO, type ChildrenMap } from "./tree";
+import { buildChildrenMap, isDueTodayOrOverdue, type ChildrenMap } from "./tree";
 
 export const TASK_W = 260;
 export const TASK_H = 108;
@@ -143,14 +143,13 @@ export function buildGraph(
   return { nodes, edges };
 }
 
-/** Build a forest containing today's tasks and every parent up to their chapter. */
+/** Build a forest containing due-today or overdue tasks and their ancestors. */
 export function buildTodayGraph(
   chapters: Chapter[],
   allTasks: Task[],
   opts: { showArchived: boolean; direction: LayoutDirection },
 ): { nodes: FlowNode[]; edges: Edge[] } {
-  const today = todayISO();
-  const matches = allTasks.filter((t) => t.deadline === today && (opts.showArchived || !t.archivedAt));
+  const matches = allTasks.filter((t) => isDueTodayOrOverdue(t) && (opts.showArchived || !t.archivedAt));
   if (!matches.length) return { nodes: [], edges: [] };
 
   const byId = new Map(allTasks.map((t) => [t.id, t]));

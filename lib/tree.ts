@@ -70,6 +70,10 @@ export function deadlineState(t: Pick<Task, "deadline" | "completedAt">): Deadli
   return diffDays <= 2 ? "soon" : "later";
 }
 
+export function isDueTodayOrOverdue(t: Pick<Task, "deadline" | "completedAt">): boolean {
+  return t.deadline === todayISO() || deadlineState(t) === "overdue";
+}
+
 export function formatDeadline(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   const date = new Date(y, m - 1, d);

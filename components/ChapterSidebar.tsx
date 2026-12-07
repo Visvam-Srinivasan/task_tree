@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { CHAPTER_COLORS, todayISO } from "@/lib/tree";
+import { CHAPTER_COLORS, isDueTodayOrOverdue } from "@/lib/tree";
 
 export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) {
   const chapters = useStore((s) => s.chapters);
@@ -26,7 +26,7 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
   const [chapterMenu, setChapterMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
   const sorted = Object.values(chapters).sort((a, b) => a.position - b.position);
-  const todayCount = Object.values(tasks).filter((t) => t.deadline === todayISO() && !t.archivedAt).length;
+  const todayCount = Object.values(tasks).filter((t) => isDueTodayOrOverdue(t) && !t.archivedAt).length;
   const progress = (id: string) => {
     let total = 0;
     let done = 0;
