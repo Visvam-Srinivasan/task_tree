@@ -223,6 +223,7 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
             ))}
           </div>
         )}
+        <Toggle on={showArchived} onClick={() => s.setShowArchived(!showArchived)} label="Show archived" />
         <ThemeToggle />
         <div className="relative">
           <button
@@ -237,18 +238,6 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
             <>
               <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} />
               <div className="absolute right-0 z-40 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  View
-                </div>
-                <button
-                  onClick={() => s.setShowArchived(!showArchived)}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                  role="switch"
-                  aria-checked={showArchived}
-                >
-                  Show archived
-                  <Switch on={showArchived} />
-                </button>
                 <button
                   onClick={() => {
                     setMoreOpen(false);
