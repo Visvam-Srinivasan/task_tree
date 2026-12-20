@@ -15,6 +15,8 @@ create table if not exists public.tasks (
   chapter_id   uuid not null references public.chapters (id) on delete cascade,
   -- Deleting a task deletes all of its subtasks, recursively.
   parent_id    uuid references public.tasks (id) on delete cascade,
+  kind         text not null default 'task',
+  repeat_interval text,
   title        text not null default '',
   description  text not null default '',
   urgent       boolean not null default false,
@@ -26,6 +28,9 @@ create table if not exists public.tasks (
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
+
+alter table public.tasks add column if not exists kind text not null default 'task';
+alter table public.tasks add column if not exists repeat_interval text;
 
 create table if not exists public.notes (
   id          uuid primary key default gen_random_uuid(),

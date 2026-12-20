@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useStore } from "@/lib/store";
-import { QUADRANTS, quadrantOf } from "@/lib/tree";
+import { QUADRANTS, quadrantOf, REPEAT_INTERVALS, REPEAT_LABELS } from "@/lib/tree";
 import type { Quadrant } from "@/lib/types";
 import AnimatedCheckbox from "./AnimatedCheckbox";
 
@@ -122,22 +122,78 @@ function DrawerBody({ id }: { id: string }) {
           />
         </Field>
 
-        <Field label="Priority (Eisenhower)">
-          <div className="grid grid-cols-[auto_1fr_1fr] gap-1 text-[11px]">
-            <span />
-            <span className="text-center text-slate-500 dark:text-slate-400">Urgent</span>
-            <span className="text-center text-slate-500 dark:text-slate-400">Not urgent</span>
-            {[true, false].map((important) => (
-              <Row key={String(important)} important={important} current={quadrant} onPick={(u, i) => s.updateTask(id, { urgent: u, important: i })} />
-            ))}
+        <Field label="Type">
+          <div className="flex w-fit rounded-lg border border-slate-200 p-0.5 dark:border-slate-800">
+            {(["task", "habit"] as const).map((kind) => {
+              const active = task.kind === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    s.updateTask(id, {
+                      kind,
+                      repeat: kind === "habit" ? task.repeat ?? "daily" : null,
+                    })
+                  }
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
+                    active
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {kind}
+                </button>
+              );
+            })}
           </div>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-medium" style={{ color: QUADRANTS[quadrant].color }}>
-              {QUADRANTS[quadrant].label}
-            </span>{" "}
-            — {QUADRANTS[quadrant].hint.toLowerCase()}
-          </p>
         </Field>
+
+        {task.kind === "habit" ? (
+          <Field label="Repeat">
+            <div className="grid grid-cols-3 gap-1.5">
+              {REPEAT_INTERVALS.map((repeat) => {
+                const active = (task.repeat ?? "daily") === repeat;
+                return (
+                  <button
+                    key={repeat}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => s.updateTask(id, { repeat })}
+                    className={`rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
+                      active
+                        ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                        : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {REPEAT_LABELS[repeat]}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              Completion resets at the next repeat interval.
+            </p>
+          </Field>
+        ) : (
+          <Field label="Priority (Eisenhower)">
+            <div className="grid grid-cols-[auto_1fr_1fr] gap-1 text-[11px]">
+              <span />
+              <span className="text-center text-slate-500 dark:text-slate-400">Urgent</span>
+              <span className="text-center text-slate-500 dark:text-slate-400">Not urgent</span>
+              {[true, false].map((important) => (
+                <Row key={String(important)} important={important} current={quadrant} onPick={(u, i) => s.updateTask(id, { urgent: u, important: i })} />
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-medium" style={{ color: QUADRANTS[quadrant].color }}>
+                {QUADRANTS[quadrant].label}
+              </span>{" "}
+              — {QUADRANTS[quadrant].hint.toLowerCase()}
+            </p>
+          </Field>
+        )}
 
         <Field label="Deadline">
           <div className="flex items-center gap-2">

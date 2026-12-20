@@ -4,7 +4,7 @@ import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { motion } from "motion/react";
 import { useStore } from "@/lib/store";
-import { QUADRANTS, deadlineState, formatDeadline, quadrantOf } from "@/lib/tree";
+import { QUADRANTS, REPEAT_LABELS, deadlineState, formatDeadline, quadrantOf } from "@/lib/tree";
 import type { ChapterFlowNode, TaskFlowNode } from "@/lib/layout";
 import AnimatedCheckbox from "./AnimatedCheckbox";
 
@@ -21,6 +21,7 @@ function TaskNodeInner({ data }: NodeProps<TaskFlowNode>) {
 
   if (!task) return null;
   const q = QUADRANTS[quadrantOf(task)];
+  const isHabit = task.kind === "habit";
   const dl = deadlineState(task);
   const done = Boolean(task.completedAt);
   const archived = Boolean(task.archivedAt);
@@ -37,7 +38,7 @@ function TaskNodeInner({ data }: NodeProps<TaskFlowNode>) {
         dl === "overdue" && !archived ? "task-overdue-glow" : "",
         selected ? "ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-slate-950 shadow-md" : "hover:shadow-md",
       ].join(" ")}
-      style={{ borderLeft: `4px solid ${archived ? "var(--archived-accent)" : q.color}` }}
+      style={{ borderLeft: `4px solid ${archived ? "var(--archived-accent)" : isHabit ? "#8b5cf6" : q.color}` }}
     >
       <Handle type="target" position={tb ? Position.Top : Position.Left} className={hiddenHandle} isConnectable={false} />
 
@@ -60,6 +61,10 @@ function TaskNodeInner({ data }: NodeProps<TaskFlowNode>) {
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pr-14 text-[11px]">
         {archived ? (
           <span className="rounded bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5 font-medium text-slate-600 dark:text-slate-300">Archived</span>
+        ) : isHabit ? (
+          <span className="rounded bg-violet-50 dark:bg-violet-500/15 px-1.5 py-0.5 font-medium text-violet-700 dark:text-violet-300">
+            Habit · {REPEAT_LABELS[task.repeat ?? "daily"]}
+          </span>
         ) : (
           <span className={`rounded px-1.5 py-0.5 font-medium ${q.bg} ${q.text}`} title={q.hint}>
             {q.label}

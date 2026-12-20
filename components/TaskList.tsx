@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { visibleChildren } from "@/lib/layout";
-import { QUADRANTS, deadlineState, formatDeadline, isDueTodayOrOverdue, quadrantOf, type ChildrenMap } from "@/lib/tree";
+import { QUADRANTS, REPEAT_LABELS, deadlineState, formatDeadline, isDueTodayOrOverdue, quadrantOf, type ChildrenMap } from "@/lib/tree";
 import type { Task } from "@/lib/types";
 import AnimatedCheckbox from "./AnimatedCheckbox";
 
@@ -113,6 +113,7 @@ function TodayRow({ task }: { task: Task }) {
   const focusTask = useStore((s) => s.focusTask);
   const toggleComplete = useStore((s) => s.toggleComplete);
   const q = QUADRANTS[quadrantOf(task)];
+  const isHabit = task.kind === "habit";
 
   return (
     <div
@@ -123,7 +124,7 @@ function TodayRow({ task }: { task: Task }) {
       ].join(" ")}
     >
       <AnimatedCheckbox size="sm" checked={Boolean(task.completedAt)} onToggle={() => toggleComplete(task.id)} color={chapter?.color} />
-      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: q.color }} />
+      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: isHabit ? "#8b5cf6" : q.color }} title={isHabit ? `Habit · ${REPEAT_LABELS[task.repeat ?? "daily"]}` : q.label} />
       <div className="min-w-0 flex-1">
         <div
           className={[
@@ -174,6 +175,7 @@ function Row({
 
   const kids = tree.get(task.id) ?? [];
   const q = QUADRANTS[quadrantOf(task)];
+  const isHabit = task.kind === "habit";
   const dl = deadlineState(task);
   const done = Boolean(task.completedAt);
   const archived = Boolean(task.archivedAt);
@@ -238,8 +240,8 @@ function Row({
         <AnimatedCheckbox size="sm" checked={done} onToggle={() => toggleComplete(task.id)} color={color} />
         <span
           className="h-2 w-2 shrink-0 rounded-full"
-          style={{ background: archived ? "var(--archived-accent)" : q.color }}
-          title={archived ? "Archived" : `${q.label}: ${q.hint}`}
+          style={{ background: archived ? "var(--archived-accent)" : isHabit ? "#8b5cf6" : q.color }}
+          title={archived ? "Archived" : isHabit ? `Habit · ${REPEAT_LABELS[task.repeat ?? "daily"]}` : `${q.label}: ${q.hint}`}
         />
         <span
           className={[

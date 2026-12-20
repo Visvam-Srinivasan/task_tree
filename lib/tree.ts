@@ -1,6 +1,32 @@
-import type { Quadrant, Task } from "./types";
+import type { Quadrant, RepeatInterval, Task } from "./types";
 
 export type ChildrenMap = Map<string | null, Task[]>;
+
+export const REPEAT_INTERVALS: RepeatInterval[] = ["daily", "weekly", "monthly"];
+export const REPEAT_LABELS: Record<RepeatInterval, string> = {
+  daily: "Every day",
+  weekly: "Every week",
+  monthly: "Every month",
+};
+
+export function nextHabitResetAt(completedAt: string, repeat: RepeatInterval): string | null {
+  const date = new Date(completedAt);
+  if (Number.isNaN(date.getTime())) return null;
+
+  if (repeat === "daily") {
+    date.setUTCDate(date.getUTCDate() + 1);
+  } else if (repeat === "weekly") {
+    date.setUTCDate(date.getUTCDate() + 7);
+  } else {
+    const day = date.getUTCDate();
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() + 1);
+    const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    date.setUTCDate(Math.min(day, lastDay));
+  }
+
+  return date.toISOString();
+}
 
 /** Children of each task (key null = top-level tasks), sorted by position. */
 export function buildChildrenMap(tasks: Task[]): ChildrenMap {

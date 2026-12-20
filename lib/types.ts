@@ -10,6 +10,8 @@ export type Task = {
   id: string;
   chapterId: string;
   parentId: string | null; // null = top-level task in its chapter
+  kind: TaskKind;
+  repeat: RepeatInterval | null;
   title: string;
   description: string;
   urgent: boolean;
@@ -21,6 +23,9 @@ export type Task = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type TaskKind = "task" | "habit";
+export type RepeatInterval = "daily" | "weekly" | "monthly";
 
 export type NoteBlock =
   | { id: string; type: "text" | "bullet"; text: string }

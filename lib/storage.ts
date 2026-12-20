@@ -104,6 +104,8 @@ type TaskRow = {
   id: string;
   chapter_id: string;
   parent_id: string | null;
+  kind?: Task["kind"];
+  repeat_interval?: Task["repeat"];
   title: string;
   description: string;
   urgent: boolean;
@@ -127,6 +129,10 @@ const taskFromRow = (r: TaskRow): Task => ({
   id: r.id,
   chapterId: r.chapter_id,
   parentId: r.parent_id,
+  kind: r.kind === "habit" ? "habit" : "task",
+  repeat: r.kind === "habit" && (r.repeat_interval === "daily" || r.repeat_interval === "weekly" || r.repeat_interval === "monthly")
+    ? r.repeat_interval
+    : r.kind === "habit" ? "daily" : null,
   title: r.title,
   description: r.description,
   urgent: r.urgent,
@@ -142,6 +148,8 @@ const taskToRow = (t: Task): TaskRow => ({
   id: t.id,
   chapter_id: t.chapterId,
   parent_id: t.parentId,
+  kind: t.kind,
+  repeat_interval: t.repeat,
   title: t.title,
   description: t.description,
   urgent: t.urgent,

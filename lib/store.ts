@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Chapter, LayoutDirection, Note, NoteBlock, Snapshot, Task } from "./types";
 import { createStorage, type StorageAdapter } from "./storage";
-import { CHAPTER_COLORS, descendantIds } from "./tree";
+import { CHAPTER_COLORS, descendantIds, nextHabitResetAt } from "./tree";
 
 const storage: StorageAdapter = createStorage();
 
@@ -84,10 +84,19 @@ type Actions = {
 
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
+const normalizeTask = (task: Task): Task => {
+  const kind = task.kind === "habit" ? "habit" : "task";
+  const repeat =
+    kind === "habit" && (task.repeat === "daily" || task.repeat === "weekly" || task.repeat === "monthly")
+      ? task.repeat
+      : kind === "habit" ? "daily" : null;
+  return { ...task, kind, repeat };
+};
 
 /* ---------- debounced writes for task edits ---------- */
 const writeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const noteWriteTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const habitResetTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const WRITE_DELAY = 400;
 
 function cancelWrites(ids: string[]) {
@@ -143,6 +152,31 @@ export const useStore = create<State & Actions>()(
         noteWriteTimers.delete(id);
       };
 
+      const cancelHabitReset = (id: string) => {
+        const timer = habitResetTimers.get(id);
+        if (timer) clearTimeout(timer);
+        habitResetTimers.delete(id);
+      };
+
+      const scheduleHabitReset = (task: Task) => {
+        cancelHabitReset(task.id);
+        if (task.kind !== "habit" || !task.repeat || !task.completedAt) return;
+        const resetAt = nextHabitResetAt(task.completedAt, task.repeat);
+        if (!resetAt) return;
+        const timer = setTimeout(() => {
+          habitResetTimers.delete(task.id);
+          const current = get().tasks[task.id];
+          if (
+            current?.kind === "habit" &&
+            current.repeat === task.repeat &&
+            current.completedAt === task.completedAt
+          ) {
+            patchTasks([task.id], { completedAt: null });
+          }
+        }, Math.max(0, Date.parse(resetAt) - Date.now()));
+        habitResetTimers.set(task.id, timer);
+      };
+
       const patchTasks = (ids: string[], patch: Partial<Task>, debounce = false) => {
         const ts = now();
         const tasks = { ...get().tasks };
@@ -153,6 +187,9 @@ export const useStore = create<State & Actions>()(
           changed.push(tasks[id]);
         }
         set({ tasks });
+        if ("completedAt" in patch || "kind" in patch || "repeat" in patch) {
+          changed.forEach(scheduleHabitReset);
+        }
         if (debounce) queueTaskWrite(ids);
         else {
           cancelWrites(ids);
@@ -174,6 +211,8 @@ export const useStore = create<State & Actions>()(
           id: uid(),
           chapterId,
           parentId,
+          kind: "task",
+          repeat: null,
           title: "",
           description: "",
           urgent: true,
@@ -200,6 +239,7 @@ export const useStore = create<State & Actions>()(
       const deleteTaskNow = (id: string) => {
         const ids = [id, ...descendantIds(id, get().tasks)];
         cancelWrites(ids);
+        ids.forEach(cancelHabitReset);
         const tasks = { ...get().tasks };
         for (const i of ids) delete tasks[i];
         const sel = get().selectedTaskId;
@@ -240,18 +280,36 @@ export const useStore = create<State & Actions>()(
               await storage.upsertChapters(snap.chapters);
               await storage.upsertTasks(snap.tasks);
             }
+            const resetAt = Date.now();
+            const migratedTasks: Task[] = [];
+            const tasks = snap.tasks.map((savedTask) => {
+              const original = savedTask as Task;
+              let task = normalizeTask(savedTask);
+              if (task.kind === "habit" && task.completedAt && task.repeat) {
+                const nextReset = nextHabitResetAt(task.completedAt, task.repeat);
+                if (nextReset && Date.parse(nextReset) <= resetAt) {
+                  task = { ...task, completedAt: null, updatedAt: now() };
+                }
+              }
+              if (original.kind !== task.kind || original.repeat !== task.repeat || original.completedAt !== task.completedAt) {
+                migratedTasks.push(task);
+              }
+              return task;
+            });
+            if (migratedTasks.length) await storage.upsertTasks(migratedTasks);
             const chapters = Object.fromEntries(snap.chapters.map((c) => [c.id, c]));
-            const tasks = Object.fromEntries(snap.tasks.map((t) => [t.id, t]));
+            const taskMap = Object.fromEntries(tasks.map((t) => [t.id, t]));
             const notes = Object.fromEntries((snap.notes ?? []).map((n) => [n.id, n]));
             const prevActive = get().activeChapterId;
             const sorted = [...snap.chapters].sort((a, b) => a.position - b.position);
             set({
               chapters,
-              tasks,
+              tasks: taskMap,
               notes,
               status: "ready",
               activeChapterId: prevActive && chapters[prevActive] ? prevActive : (sorted[0]?.id ?? null),
             });
+            tasks.forEach(scheduleHabitReset);
           } catch (e) {
             console.error(e);
             set({ status: "error", error: e instanceof Error ? e.message : String(e) });
@@ -259,6 +317,7 @@ export const useStore = create<State & Actions>()(
         },
 
         reset() {
+          for (const id of habitResetTimers.keys()) cancelHabitReset(id);
           set({ chapters: {}, tasks: {}, notes: {}, status: "idle", selectedTaskId: null, activeChapterId: null, activeView: "chapters" });
         },
 
@@ -333,6 +392,7 @@ export const useStore = create<State & Actions>()(
                     }
                   }
                   cancelWrites(removed);
+                  removed.forEach(cancelHabitReset);
                   const chapters = { ...get().chapters };
                   delete chapters[id];
                   const remaining = Object.values(chapters).sort((a, b) => a.position - b.position);
@@ -471,6 +531,7 @@ export const useStore = create<State & Actions>()(
                   });
                   for (const id of removed) delete tasks[id];
                   cancelWrites([...removed]);
+                  removed.forEach(cancelHabitReset);
                   const selectedTaskId = get().selectedTaskId;
                   set({
                     tasks,
@@ -585,7 +646,7 @@ export const useStore = create<State & Actions>()(
           }
           try {
             await storage.upsertChapters(s.chapters);
-            await storage.upsertTasks(s.tasks);
+            await storage.upsertTasks(s.tasks.map(normalizeTask));
             await storage.upsertNotes(s.notes ?? []);
             await get().init();
             get().showToast(`Imported ${s.chapters.length} chapters, ${s.tasks.length} tasks and ${(s.notes ?? []).length} notes.`);
@@ -638,6 +699,8 @@ function sampleData(): Snapshot {
     id: uid(),
     chapterId,
     parentId,
+    kind: "task",
+    repeat: null,
     title,
     description: "",
     urgent: false,

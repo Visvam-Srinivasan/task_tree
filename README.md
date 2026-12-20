@@ -3,7 +3,8 @@
 A personal to-do app that shows tasks as a tree.
 **Chapters** (projects) → **tasks** → **subtasks** (nested as deep as you like), with a split **list + graph** view.
 
-- Each task has a title, description, a simplified Eisenhower choice (urgent / important → Do, Plan, Delegate, Drop) and a deadline
+- Each item can be a task with a title, description, deadline and Eisenhower priority, or a habit that repeats daily, weekly, or monthly
+- Completing a habit resets it to incomplete when its next repeat interval begins
 - An animated checkbox makes a completed task translucent and struck through, with a small confetti burst
 - Archive keeps a task (and its subtasks) but greys and hatches it; a toolbar toggle shows or hides archived tasks
 - Delete removes a task and all of its subtasks, after a confirmation that shows the count
@@ -31,7 +32,7 @@ Open http://localhost:3000. With no Supabase keys the app runs in **Local only**
 
 1. Create a free project at https://supabase.com.
 2. **Create the tables:** open **SQL Editor**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
-   This creates the `chapters`, `tasks`, and `notes` tables, turns on Row Level Security (you only ever see your own rows), and adds `ON DELETE CASCADE` so deleting a task deletes its subtasks. If your project already has TaskTree's tables, run the updated schema again to add the `notes` table.
+   This creates the `chapters`, `tasks`, and `notes` tables, turns on Row Level Security (you only ever see your own rows), and adds `ON DELETE CASCADE` so deleting a task deletes its subtasks. If your project already has TaskTree's tables, run the updated schema again to add the notes table and habit fields.
 3. **Create your account:** go to **Authentication → Users → Add user → Create new user**, enter your email and a password, and tick *Auto Confirm User*.
 4. **Block other sign-ups:** in the **Authentication** sign-in/provider settings, turn off **"Allow new users to sign up"**. The app has no sign-up form, and this makes sure nobody else can register through the API either.
 5. **Copy your keys:** in **Project Settings → API Keys** (or **API**), copy the **Project URL** and the **publishable** key. The legacy `anon` key also works.
