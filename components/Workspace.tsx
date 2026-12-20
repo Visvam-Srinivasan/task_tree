@@ -109,7 +109,7 @@ function App() {
     return (
       <FullScreenMessage>
         <p className="font-medium text-red-600 dark:text-red-400">Couldn&apos;t load your tasks.</p>
-        <p className="mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">{error}</p>
+        <p className="mt-1 max-w-md whitespace-pre-wrap break-words text-sm text-slate-500 dark:text-slate-400">{error}</p>
         <button
           onClick={() => void useStore.getState().init()}
           className="mt-4 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm text-white"

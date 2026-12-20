@@ -84,6 +84,18 @@ type Actions = {
 
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
+function formatError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error !== "object" || error === null) return String(error);
+
+  const info = error as Record<string, unknown>;
+  const lines = ["message", "details", "hint"]
+    .filter((key) => typeof info[key] === "string" && info[key])
+    .map((key) => `${key === "message" ? "" : `${key}: `}${info[key]}`);
+  if (typeof info.code === "string") lines.push(`code: ${info.code}`);
+  return lines.length ? lines.join("\n") : String(error);
+}
+
 const normalizeTask = (task: Task): Task => {
   const kind = task.kind === "habit" ? "habit" : "task";
   const repeat =
@@ -312,7 +324,7 @@ export const useStore = create<State & Actions>()(
             tasks.forEach(scheduleHabitReset);
           } catch (e) {
             console.error(e);
-            set({ status: "error", error: e instanceof Error ? e.message : String(e) });
+            set({ status: "error", error: formatError(e) });
           }
         },
 
