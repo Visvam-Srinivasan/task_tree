@@ -1,4 +1,4 @@
-import type { Chapter, Snapshot, Task } from "./types";
+import type { Chapter, Note, Snapshot, Task } from "./types";
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 
 /**
@@ -14,6 +14,8 @@ export interface StorageAdapter {
   deleteChapter(id: string): Promise<void>;
   upsertTasks(tasks: Task[]): Promise<void>;
   deleteTask(id: string): Promise<void>;
+  upsertNotes(notes: Note[]): Promise<void>;
+  deleteNote(id: string): Promise<void>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -26,23 +28,33 @@ class LocalAdapter implements StorageAdapter {
   kind = "local" as const;
   private chapters = new Map<string, Chapter>();
   private tasks = new Map<string, Task>();
+  private notes = new Map<string, Note>();
 
   async loadAll(): Promise<Snapshot> {
     try {
       const raw = localStorage.getItem(LOCAL_KEY);
       if (raw) {
         const data = JSON.parse(raw) as Snapshot;
-        this.chapters = new Map(data.chapters.map((c) => [c.id, c]));
-        this.tasks = new Map(data.tasks.map((t) => [t.id, t]));
+        this.chapters = new Map((data.chapters ?? []).map((c) => [c.id, c]));
+        this.tasks = new Map((data.tasks ?? []).map((t) => [t.id, t]));
+        this.notes = new Map((data.notes ?? []).map((n) => [n.id, n]));
       }
     } catch (e) {
       console.error("Could not read local data", e);
     }
-    return { chapters: [...this.chapters.values()], tasks: [...this.tasks.values()] };
+    return {
+      chapters: [...this.chapters.values()],
+      tasks: [...this.tasks.values()],
+      notes: [...this.notes.values()],
+    };
   }
 
   private save() {
-    const data: Snapshot = { chapters: [...this.chapters.values()], tasks: [...this.tasks.values()] };
+    const data: Snapshot = {
+      chapters: [...this.chapters.values()],
+      tasks: [...this.tasks.values()],
+      notes: [...this.notes.values()],
+    };
     localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
   }
 
@@ -71,6 +83,16 @@ class LocalAdapter implements StorageAdapter {
     }
     this.save();
   }
+
+  async upsertNotes(notes: Note[]) {
+    for (const note of notes) this.notes.set(note.id, note);
+    this.save();
+  }
+
+  async deleteNote(id: string) {
+    this.notes.delete(id);
+    this.save();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -93,6 +115,7 @@ type TaskRow = {
   created_at: string;
   updated_at: string;
 };
+type NoteRow = { id: string; title: string; body: Note["body"]; created_at: string; updated_at: string };
 
 const chapterFromRow = (r: ChapterRow): Chapter => ({
   id: r.id, title: r.title, color: r.color, position: r.position, createdAt: r.created_at,
@@ -129,6 +152,12 @@ const taskToRow = (t: Task): TaskRow => ({
   position: t.position,
   created_at: t.createdAt,
   updated_at: t.updatedAt,
+});
+const noteFromRow = (r: NoteRow): Note => ({
+  id: r.id, title: r.title, body: r.body, createdAt: r.created_at, updatedAt: r.updated_at,
+});
+const noteToRow = (n: Note): NoteRow => ({
+  id: n.id, title: n.title, body: n.body, created_at: n.createdAt, updated_at: n.updatedAt,
 });
 
 /** Supabase returns at most 1000 rows per request, so page through. */
@@ -169,11 +198,16 @@ class SupabaseAdapter implements StorageAdapter {
   kind = "supabase" as const;
 
   async loadAll(): Promise<Snapshot> {
-    const [chapters, tasks] = await Promise.all([
+    const [chapters, tasks, notes] = await Promise.all([
       fetchAll<ChapterRow>("chapters"),
       fetchAll<TaskRow>("tasks"),
+      fetchAll<NoteRow>("notes"),
     ]);
-    return { chapters: chapters.map(chapterFromRow), tasks: tasks.map(taskFromRow) };
+    return {
+      chapters: chapters.map(chapterFromRow),
+      tasks: tasks.map(taskFromRow),
+      notes: notes.map(noteFromRow),
+    };
   }
 
   async upsertChapters(chapters: Chapter[]) {
@@ -202,6 +236,17 @@ class SupabaseAdapter implements StorageAdapter {
   async deleteTask(id: string) {
     // ON DELETE CASCADE on tasks.parent_id removes the whole subtree.
     const { error } = await getSupabase().from("tasks").delete().eq("id", id);
+    if (error) throw error;
+  }
+
+  async upsertNotes(notes: Note[]) {
+    if (!notes.length) return;
+    const { error } = await getSupabase().from("notes").upsert(notes.map(noteToRow));
+    if (error) throw error;
+  }
+
+  async deleteNote(id: string) {
+    const { error } = await getSupabase().from("notes").delete().eq("id", id);
     if (error) throw error;
   }
 }

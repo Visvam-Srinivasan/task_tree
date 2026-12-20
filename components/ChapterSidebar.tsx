@@ -12,6 +12,7 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
   const {
     setActiveChapter,
     setTodoToday,
+    setNotesView,
     addChapter,
     updateChapter,
     reorderChapter,
@@ -43,11 +44,32 @@ export default function ChapterSidebar({ onPicked }: { onPicked?: () => void }) 
       <button
         type="button"
         onClick={() => {
-          setTodoToday();
+          setNotesView();
           onPicked?.();
         }}
         className={[
           "mx-2 mt-3 flex items-center gap-2 rounded-lg px-2 py-2 text-left text-sm",
+          activeView === "notes"
+            ? "bg-white dark:bg-slate-900 font-medium text-slate-900 dark:text-slate-100 shadow-sm"
+            : "text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800/70",
+        ].join(" ")}
+      >
+        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-amber-100 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
+            <path d="M5 2.5h7l3 3v12H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Zm6 1.5v3h3" />
+            <path d="M6.5 10h6M6.5 13h6" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          </svg>
+        </span>
+        <span className="flex-1">Notes</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setTodoToday();
+          onPicked?.();
+        }}
+        className={[
+          "mx-2 mt-1 flex items-center gap-2 rounded-lg px-2 py-2 text-left text-sm",
           activeView === "today"
             ? "bg-white dark:bg-slate-900 font-medium text-slate-900 dark:text-slate-100 shadow-sm"
             : "text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800/70",

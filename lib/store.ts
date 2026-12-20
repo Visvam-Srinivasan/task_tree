@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Chapter, LayoutDirection, Snapshot, Task } from "./types";
+import type { Chapter, LayoutDirection, Note, NoteBlock, Snapshot, Task } from "./types";
 import { createStorage, type StorageAdapter } from "./storage";
 import { CHAPTER_COLORS, descendantIds } from "./tree";
 
@@ -21,8 +21,9 @@ type State = {
   error: string | null;
   chapters: Record<string, Chapter>;
   tasks: Record<string, Task>;
+  notes: Record<string, Note>;
   activeChapterId: string | null;
-  activeView: "chapters" | "today";
+  activeView: "chapters" | "today" | "notes";
   selectedTaskId: string | null;
   justCreatedId: string | null;
   focusRequest: { id: string; nonce: number } | null;
@@ -44,6 +45,7 @@ type Actions = {
 
   setActiveChapter: (id: string) => void;
   setTodoToday: () => void;
+  setNotesView: () => void;
   addChapter: (title: string) => void;
   updateChapter: (id: string, patch: Partial<Pick<Chapter, "title" | "color">>) => void;
   reorderChapter: (draggedId: string, targetId: string, placement: "before" | "after") => void;
@@ -57,6 +59,11 @@ type Actions = {
   toggleArchive: (id: string) => void;
   requestDeleteTask: (id: string) => void;
   requestDeleteArchivedTasks: (chapterId?: string) => void;
+
+  addNote: () => string;
+  updateNote: (id: string, patch: Partial<Pick<Note, "title" | "body">>) => void;
+  toggleNoteChecklist: (noteId: string, blockId: string) => void;
+  requestDeleteNote: (id: string) => void;
 
   select: (id: string | null) => void;
   focusTask: (id: string) => void;
@@ -80,6 +87,7 @@ const uid = () => crypto.randomUUID();
 
 /* ---------- debounced writes for task edits ---------- */
 const writeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const noteWriteTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const WRITE_DELAY = 400;
 
 function cancelWrites(ids: string[]) {
@@ -114,6 +122,25 @@ export const useStore = create<State & Actions>()(
             }, WRITE_DELAY),
           );
         }
+      };
+
+      const queueNoteWrite = (id: string) => {
+        const prev = noteWriteTimers.get(id);
+        if (prev) clearTimeout(prev);
+        noteWriteTimers.set(
+          id,
+          setTimeout(() => {
+            noteWriteTimers.delete(id);
+            const note = get().notes[id];
+            if (note) void save(storage.upsertNotes([note]));
+          }, WRITE_DELAY),
+        );
+      };
+
+      const cancelNoteWrite = (id: string) => {
+        const timer = noteWriteTimers.get(id);
+        if (timer) clearTimeout(timer);
+        noteWriteTimers.delete(id);
       };
 
       const patchTasks = (ids: string[], patch: Partial<Task>, debounce = false) => {
@@ -186,6 +213,7 @@ export const useStore = create<State & Actions>()(
         error: null,
         chapters: {},
         tasks: {},
+        notes: {},
         activeChapterId: null,
         activeView: "chapters",
         selectedTaskId: null,
@@ -214,11 +242,13 @@ export const useStore = create<State & Actions>()(
             }
             const chapters = Object.fromEntries(snap.chapters.map((c) => [c.id, c]));
             const tasks = Object.fromEntries(snap.tasks.map((t) => [t.id, t]));
+            const notes = Object.fromEntries((snap.notes ?? []).map((n) => [n.id, n]));
             const prevActive = get().activeChapterId;
             const sorted = [...snap.chapters].sort((a, b) => a.position - b.position);
             set({
               chapters,
               tasks,
+              notes,
               status: "ready",
               activeChapterId: prevActive && chapters[prevActive] ? prevActive : (sorted[0]?.id ?? null),
             });
@@ -229,7 +259,7 @@ export const useStore = create<State & Actions>()(
         },
 
         reset() {
-          set({ chapters: {}, tasks: {}, status: "idle", selectedTaskId: null, activeChapterId: null, activeView: "chapters" });
+          set({ chapters: {}, tasks: {}, notes: {}, status: "idle", selectedTaskId: null, activeChapterId: null, activeView: "chapters" });
         },
 
         setActiveChapter(id) {
@@ -238,6 +268,10 @@ export const useStore = create<State & Actions>()(
 
         setTodoToday() {
           set({ activeView: "today", selectedTaskId: null });
+        },
+
+        setNotesView() {
+          set({ activeView: "notes", selectedTaskId: null });
         },
 
         addChapter(title) {
@@ -450,6 +484,55 @@ export const useStore = create<State & Actions>()(
           });
         },
 
+        addNote() {
+          const ts = now();
+          const note: Note = { id: uid(), title: "", body: [], createdAt: ts, updatedAt: ts };
+          set({ notes: { ...get().notes, [note.id]: note }, activeView: "notes", selectedTaskId: null });
+          void save(storage.upsertNotes([note]));
+          return note.id;
+        },
+
+        updateNote(id, patch) {
+          const note = get().notes[id];
+          if (!note) return;
+          const next = { ...note, ...patch, updatedAt: now() };
+          set({ notes: { ...get().notes, [id]: next } });
+          queueNoteWrite(id);
+        },
+
+        toggleNoteChecklist(noteId, blockId) {
+          const note = get().notes[noteId];
+          const block = note?.body.find((item) => item.id === blockId);
+          if (!note || !block || block.type !== "checklist") return;
+          const body: NoteBlock[] = note.body.map((item) =>
+            item.id === blockId && item.type === "checklist" ? { ...item, checked: !item.checked } : item,
+          );
+          get().updateNote(noteId, { body });
+        },
+
+        requestDeleteNote(id) {
+          const note = get().notes[id];
+          if (!note) return;
+          get().openDialog({
+            title: `Delete "${note.title || "Untitled note"}"?`,
+            message: "This note will be permanently deleted.",
+            actions: [
+              { label: "Cancel" },
+              {
+                label: "Delete note",
+                tone: "danger",
+                run: () => {
+                  cancelNoteWrite(id);
+                  const notes = { ...get().notes };
+                  delete notes[id];
+                  set({ notes });
+                  void save(storage.deleteNote(id));
+                },
+              },
+            ],
+          });
+        },
+
         select(id) {
           set({ selectedTaskId: id, justCreatedId: null });
         },
@@ -488,19 +571,24 @@ export const useStore = create<State & Actions>()(
         },
 
         exportData() {
-          return { chapters: Object.values(get().chapters), tasks: Object.values(get().tasks) };
+          return {
+            chapters: Object.values(get().chapters),
+            tasks: Object.values(get().tasks),
+            notes: Object.values(get().notes),
+          };
         },
 
         async importData(s) {
-          if (!Array.isArray(s?.chapters) || !Array.isArray(s?.tasks)) {
+          if (!Array.isArray(s?.chapters) || !Array.isArray(s?.tasks) || (s.notes !== undefined && !Array.isArray(s.notes))) {
             get().showToast("That file isn't a TaskTree export.");
             return;
           }
           try {
             await storage.upsertChapters(s.chapters);
             await storage.upsertTasks(s.tasks);
+            await storage.upsertNotes(s.notes ?? []);
             await get().init();
-            get().showToast(`Imported ${s.chapters.length} chapters and ${s.tasks.length} tasks.`);
+            get().showToast(`Imported ${s.chapters.length} chapters, ${s.tasks.length} tasks and ${(s.notes ?? []).length} notes.`);
           } catch (e) {
             console.error(e);
             get().showToast("Import failed. See the browser console for details.");
@@ -530,6 +618,14 @@ if (typeof window !== "undefined") {
     cancelWrites(ids);
     const tasks = ids.map((id) => useStore.getState().tasks[id]).filter(Boolean);
     if (tasks.length) void storage.upsertTasks(tasks);
+    const noteIds = [...noteWriteTimers.keys()];
+    for (const id of noteIds) {
+      const timer = noteWriteTimers.get(id);
+      if (timer) clearTimeout(timer);
+      noteWriteTimers.delete(id);
+    }
+    const notes = noteIds.map((id) => useStore.getState().notes[id]).filter(Boolean);
+    if (notes.length) void storage.upsertNotes(notes);
   });
 }
 
@@ -563,5 +659,5 @@ function sampleData(): Snapshot {
   const b2 = mk("Nest as deep as you like", b.id, 1);
   const b2a = mk("Like this", b2.id, 0);
   const c = mk("Archive what you no longer need", null, 2, { archivedAt: ts });
-  return { chapters: [chapter], tasks: [a, b, b1, b2, b2a, c] };
+  return { chapters: [chapter], tasks: [a, b, b1, b2, b2a, c], notes: [] };
 }

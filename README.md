@@ -7,6 +7,7 @@ A personal to-do app that shows tasks as a tree.
 - An animated checkbox makes a completed task translucent and struck through, with a small confetti burst
 - Archive keeps a task (and its subtasks) but greys and hatches it; a toolbar toggle shows or hides archived tasks
 - Delete removes a task and all of its subtasks, after a confirmation that shows the count
+- **Notes** page with a grid of editable notes, bullet points, and checklists
 - Collapse and expand subtrees, and export/import JSON backups
 - Header controls: a **List view** toggle, a sun/moon **light/dark theme** button (themes the whole UI; your choice is remembered, and the first visit follows your OS setting), and a **•••** menu with *Show archived*, *Layout (top-down / left-right)*, backups, shortcuts and sign out
 - Keyboard (with a task selected): `Tab` add subtask · `Enter` add sibling · `Space` done · `A` archive · `Del` delete · `N` new task · `Esc` close
@@ -30,7 +31,7 @@ Open http://localhost:3000. With no Supabase keys the app runs in **Local only**
 
 1. Create a free project at https://supabase.com.
 2. **Create the tables:** open **SQL Editor**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
-   This creates the `chapters` and `tasks` tables, turns on Row Level Security (you only ever see your own rows), and adds `ON DELETE CASCADE` so deleting a task deletes its subtasks.
+   This creates the `chapters`, `tasks`, and `notes` tables, turns on Row Level Security (you only ever see your own rows), and adds `ON DELETE CASCADE` so deleting a task deletes its subtasks. If your project already has TaskTree's tables, run the updated schema again to add the `notes` table.
 3. **Create your account:** go to **Authentication → Users → Add user → Create new user**, enter your email and a password, and tick *Auto Confirm User*.
 4. **Block other sign-ups:** in the **Authentication** sign-in/provider settings, turn off **"Allow new users to sign up"**. The app has no sign-up form, and this makes sure nobody else can register through the API either.
 5. **Copy your keys:** in **Project Settings → API Keys** (or **API**), copy the **Project URL** and the **publishable** key. The legacy `anon` key also works.
@@ -83,6 +84,7 @@ components/
   TaskGraph.tsx          React Flow canvas, fit/pan behaviour
   TaskNode.tsx           task and chapter node cards
   TaskList.tsx           collapsible outline view
+  NotesPage.tsx          notes grid and rich note editor
   TaskDrawer.tsx         editor panel (title, description, Eisenhower grid, deadline)
   AnimatedCheckbox.tsx   the completion animation + confetti
   ChapterSidebar.tsx     chapters: add, rename, recolour, delete

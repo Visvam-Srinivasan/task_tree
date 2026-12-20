@@ -11,6 +11,7 @@ import ChapterSidebar from "./ChapterSidebar";
 import TaskGraph from "./TaskGraph";
 import TaskList from "./TaskList";
 import TaskDrawer from "./TaskDrawer";
+import NotesPage from "./NotesPage";
 import { DialogHost, Toast } from "./Overlays";
 import Login, { Logo } from "./Login";
 
@@ -95,6 +96,7 @@ function App() {
   const error = useStore((s) => s.error);
   const showList = useStore((s) => s.showList);
   const mobileView = useStore((s) => s.mobileView);
+  const activeView = useStore((s) => s.activeView);
   const desktop = useIsDesktop();
   const [menuOpen, setMenuOpen] = useState(false);
   useShortcuts();
@@ -126,26 +128,32 @@ function App() {
         <div className="flex min-h-0 flex-1">
           {desktop && <ChapterSidebar />}
           <main className="relative min-w-0 flex-1">
-            {desktop ? (
-              showList ? (
-                <Group orientation="horizontal" className="h-full">
-                  <Panel id="list" defaultSize="24" minSize="15" maxSize="50">
-                    <TaskList />
-                  </Panel>
-                  <Separator className="w-1.5 bg-slate-200 dark:bg-slate-800 transition-colors hover:bg-indigo-300 data-[separator=active]:bg-indigo-400" />
-                  <Panel id="graph" minSize="30">
-                    <TaskGraph />
-                  </Panel>
-                </Group>
-              ) : (
-                <TaskGraph />
-              )
-            ) : mobileView === "list" ? (
-              <TaskList />
+            {activeView === "notes" ? (
+              <NotesPage />
             ) : (
-              <TaskGraph compact />
+              <>
+                {desktop ? (
+                  showList ? (
+                    <Group orientation="horizontal" className="h-full">
+                      <Panel id="list" defaultSize="24" minSize="15" maxSize="50">
+                        <TaskList />
+                      </Panel>
+                      <Separator className="w-1.5 bg-slate-200 dark:bg-slate-800 transition-colors hover:bg-indigo-300 data-[separator=active]:bg-indigo-400" />
+                      <Panel id="graph" minSize="30">
+                        <TaskGraph />
+                      </Panel>
+                    </Group>
+                  ) : (
+                    <TaskGraph />
+                  )
+                ) : mobileView === "list" ? (
+                  <TaskList />
+                ) : (
+                  <TaskGraph compact />
+                )}
+                <TaskDrawer />
+              </>
             )}
-            <TaskDrawer />
           </main>
         </div>
 
@@ -164,6 +172,7 @@ function App() {
 }
 
 function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) {
+  const activeView = useStore((s) => s.activeView);
   const showList = useStore((s) => s.showList);
   const showArchived = useStore((s) => s.showArchived);
   const direction = useStore((s) => s.direction);
@@ -204,7 +213,7 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
       )}
 
       <div className="ml-auto flex items-center gap-1.5">
-        {desktop ? (
+        {activeView === "notes" ? null : desktop ? (
           <Toggle on={showList} onClick={() => s.setShowList(!showList)} label="List view" />
         ) : (
           <div className="flex rounded-lg border border-slate-200 p-0.5 text-xs dark:border-slate-700">
@@ -223,7 +232,7 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
             ))}
           </div>
         )}
-        <Toggle on={showArchived} onClick={() => s.setShowArchived(!showArchived)} label="Show archived" />
+        {activeView !== "notes" && <Toggle on={showArchived} onClick={() => s.setShowArchived(!showArchived)} label="Show archived" />}
         <ThemeToggle />
         <div className="relative">
           <button
@@ -238,47 +247,55 @@ function Toolbar({ desktop, onMenu }: { desktop: boolean; onMenu: () => void }) 
             <>
               <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} />
               <div className="absolute right-0 z-40 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                <button
-                  onClick={() => {
-                    setMoreOpen(false);
-                    s.requestDeleteArchivedTasks();
-                  }}
-                  disabled={archivedCount === 0}
-                  className="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-500/10"
-                >
-                  Delete archived for all chapters
-                </button>
-                <div className="flex items-center justify-between px-3 py-1.5 text-slate-700 dark:text-slate-200">
-                  Layout
-                  <div className="flex rounded-lg border border-slate-200 p-0.5 text-xs dark:border-slate-700">
-                    {(
-                      [
-                        ["TB", "↓ Top-down"],
-                        ["LR", "→ Left-right"],
-                      ] as const
-                    ).map(([d, label]) => (
-                      <button
-                        key={d}
-                        onClick={() => s.setDirection(d)}
-                        className={`rounded-md px-2 py-0.5 ${
-                          direction === d
-                            ? "bg-indigo-600 text-white"
-                            : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {activeView !== "notes" && (
+                  <>
+                    <button
+                      onClick={() => {
+                        setMoreOpen(false);
+                        s.requestDeleteArchivedTasks();
+                      }}
+                      disabled={archivedCount === 0}
+                      className="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-500/10"
+                    >
+                      Delete archived for all chapters
+                    </button>
+                    <div className="flex items-center justify-between px-3 py-1.5 text-slate-700 dark:text-slate-200">
+                      Layout
+                      <div className="flex rounded-lg border border-slate-200 p-0.5 text-xs dark:border-slate-700">
+                        {(
+                          [
+                            ["TB", "↓ Top-down"],
+                            ["LR", "→ Left-right"],
+                          ] as const
+                        ).map(([d, label]) => (
+                          <button
+                            key={d}
+                            onClick={() => s.setDirection(d)}
+                            className={`rounded-md px-2 py-0.5 ${
+                              direction === d
+                                ? "bg-indigo-600 text-white"
+                                : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
                 <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
                 <MenuItem onClick={() => { exportJson(); setMoreOpen(false); }}>Export JSON backup</MenuItem>
                 <MenuItem onClick={() => { fileRef.current?.click(); setMoreOpen(false); }}>Import JSON backup</MenuItem>
-                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-                <div className="px-3 py-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Shortcuts (task selected): <b>Tab</b> subtask · <b>Enter</b> sibling · <b>Space</b> done · <b>A</b> archive ·{" "}
-                  <b>Del</b> delete · <b>N</b> new task · <b>Esc</b> close
-                </div>
+                {activeView !== "notes" && (
+                  <>
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    <div className="px-3 py-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                      Shortcuts (task selected): <b>Tab</b> subtask · <b>Enter</b> sibling · <b>Space</b> done · <b>A</b> archive ·{" "}
+                      <b>Del</b> delete · <b>N</b> new task · <b>Esc</b> close
+                    </div>
+                  </>
+                )}
                 {storageKind === "supabase" && (
                   <>
                     <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
