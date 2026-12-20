@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import type { Note, NoteBlock } from "@/lib/types";
@@ -80,10 +80,10 @@ function NoteCard({ note, onOpen }: { note: Note; onOpen: () => void }) {
           onOpen();
         }
       }}
-      className="group min-h-44 cursor-pointer rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-amber-900/50 dark:bg-amber-500/[0.06]"
+      className="group flex h-56 min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-amber-900/50 dark:bg-amber-500/[0.06]"
     >
       <h2 className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{note.title || "Untitled note"}</h2>
-      <div className="mt-3 space-y-1.5 overflow-hidden text-[13px] leading-5 text-slate-600 dark:text-slate-300">
+      <div className="mt-3 min-h-0 min-w-0 flex-1 space-y-1.5 overflow-hidden text-[13px] leading-5 text-slate-600 dark:text-slate-300">
         {note.body.length ? (
           note.body.slice(0, 5).map((block) => <BlockPreview key={block.id} block={block} />)
         ) : (
@@ -91,7 +91,7 @@ function NoteCard({ note, onOpen }: { note: Note; onOpen: () => void }) {
         )}
         {note.body.length > 5 && <p className="text-xs text-slate-400">…</p>}
       </div>
-      <p className="mt-4 text-[10px] text-slate-400 dark:text-slate-500">
+      <p className="mt-3 shrink-0 text-[10px] text-slate-400 dark:text-slate-500">
         Edited {new Date(note.updatedAt).toLocaleDateString()}
       </p>
     </article>
@@ -101,18 +101,20 @@ function NoteCard({ note, onOpen }: { note: Note; onOpen: () => void }) {
 function BlockPreview({ block }: { block: NoteBlock }) {
   if (block.type === "checklist") {
     return (
-      <p className="flex items-start gap-2">
+      <p className="flex min-w-0 items-start gap-2">
         <span className="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-slate-400 text-[10px] text-white dark:border-slate-500">
           {block.checked ? "✓" : ""}
         </span>
-        <span className={block.checked ? "text-slate-400 line-through" : ""}>{block.text || "Checklist item"}</span>
+        <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${block.checked ? "text-slate-400 line-through" : ""}`}>
+          {block.text || "Checklist item"}
+        </span>
       </p>
     );
   }
   return (
-    <p className="flex gap-2">
+    <p className="flex min-w-0 gap-2">
       {block.type === "bullet" && <span aria-hidden="true">•</span>}
-      <span className="truncate">{block.text || (block.type === "bullet" ? "Bullet point" : "")}</span>
+      <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{block.text || (block.type === "bullet" ? "Bullet point" : "")}</span>
     </p>
   );
 }
@@ -173,7 +175,7 @@ function NoteEditor({ note, onClose }: { note: Note; onClose: () => void }) {
             </button>
           </div>
         </header>
-        <div className="overflow-y-auto px-5 py-5 sm:px-8 sm:py-7">
+        <div className="min-w-0 overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-8 sm:py-7">
           <input
             autoFocus
             value={note.title}
@@ -182,9 +184,9 @@ function NoteEditor({ note, onClose }: { note: Note; onClose: () => void }) {
             aria-label="Note title"
             className="w-full border-0 bg-transparent text-2xl font-semibold text-slate-900 outline-none placeholder:text-slate-300 dark:text-slate-100 dark:placeholder:text-slate-600 sm:text-3xl"
           />
-          <div className="mt-6 space-y-2.5">
+          <div className="mt-6 min-w-0 space-y-2.5">
             {note.body.map((block) => (
-              <div key={block.id} className="group flex items-start gap-2">
+              <div key={block.id} className="group flex min-w-0 items-start gap-2">
                 {block.type === "checklist" ? (
                   <input
                     type="checkbox"
@@ -198,9 +200,9 @@ function NoteEditor({ note, onClose }: { note: Note; onClose: () => void }) {
                     {block.type === "bullet" ? "•" : ""}
                   </span>
                 )}
-                <input
+                <AutoTextarea
                   value={block.text}
-                  onChange={(event) => updateBlock(block.id, event.target.value)}
+                  onChange={(text) => updateBlock(block.id, text)}
                   placeholder={block.type === "checklist" ? "Checklist item" : block.type === "bullet" ? "Bullet point" : "Write something…"}
                   aria-label={block.type === "checklist" ? "Checklist item text" : block.type === "bullet" ? "Bullet point text" : "Note body text"}
                   className={`min-w-0 flex-1 border-0 bg-transparent py-1 text-sm leading-6 text-slate-700 outline-none placeholder:text-slate-300 dark:text-slate-200 dark:placeholder:text-slate-600 ${
@@ -231,6 +233,45 @@ function NoteEditor({ note, onClose }: { note: Note; onClose: () => void }) {
         </footer>
       </section>
     </div>
+  );
+}
+
+function AutoTextarea({
+  value,
+  onChange,
+  className,
+  ...props
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  className: string;
+  placeholder: string;
+  "aria-label": string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const textarea = ref.current;
+    if (!textarea) return;
+    const resize = () => {
+      textarea.style.height = "auto";
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={`w-full resize-none overflow-hidden whitespace-pre-wrap break-words ${className}`}
+      {...props}
+    />
   );
 }
 
